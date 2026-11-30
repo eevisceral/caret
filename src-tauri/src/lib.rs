@@ -1371,7 +1371,7 @@ async fn send_notification_fallback(title: String, body: String) -> Result<(), S
             "display notification \"{}\" with title \"{}\"",
             escaped_body, escaped_title
         );
-        let output = Command::new("osascript")
+        let output = tokio::process::Command::new("osascript")
             .arg("-e")
             .arg(script)
             .output()
