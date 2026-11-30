@@ -1,0 +1,98 @@
+:root {
+  --ds-surface-overlay: var(--surface-context-core);
+  --ds-surface-card: var(--surface-card-strong);
+  --ds-surface-muted: var(--surface-card-muted);
+  --ds-surface-panel: var(--surface-right-panel);
+
+  --ds-border-subtle: var(--border-subtle);
+  --ds-border-strong: var(--border-stronger);
+  --ds-border-accent-soft: var(--border-accent-soft);
+
+  --ds-text-strong: var(--text-strong);
+  --ds-text-subtle: var(--text-subtle);
+  --ds-text-faint: var(--text-faint);
+
+  --ds-modal-backdrop: rgba(6, 8, 12, 0.55);
+  --ds-modal-card-bg: var(--ds-surface-card);
+  --ds-modal-card-border: var(--ds-border-strong);
+  --ds-modal-focus-ring: color-mix(in srgb, var(--border-accent) 70%, transparent);
+
+  --ds-toast-bg: var(--ds-surface-overlay);
+  --ds-toast-border: var(--ds-border-subtle);
+  --ds-toast-shadow: 0 16px 32px rgba(0, 0, 0, 0.25);
+  --ds-toast-title: var(--ds-text-subtle);
+  --ds-toast-body: var(--text);
+
+  --ds-panel-gap: 8px;
+  /* Soft “squircle” shells — large continuous corners; use with corner-shape where supported. */
+  --ds-radius-squircle: 1.25rem;
+  --ds-radius-squircle-sm: 0.75rem;
+  --ds-panel-header-min-height: 26px;
+  --ds-panel-header-text: var(--ds-text-subtle);
+
+  --ds-popover-bg: var(--surface-popover);
+  --ds-popover-border: var(--border-muted);
+  --ds-popover-shadow: 0 14px 34px rgba(0, 0, 0, 0.3);
+  --ds-popover-item-text: var(--text-muted);
+  --ds-popover-item-text-active: var(--text-stronger);
+
+  --ds-diff-lib-bg-light: rgba(255, 255, 255, 0.35);
+  --ds-diff-lib-bg-dark: rgba(10, 12, 16, 0.35);
+  --ds-diff-lib-bg-system-light: rgba(255, 255, 255, 0.35);
+  --ds-diff-lib-bg-system-dark: rgba(10, 12, 16, 0.35);
+
+  /* Global layer scale (keep numeric so it works with z-index + calc()). */
+  --ds-layer-modal: 10000;
+  --ds-layer-toast: 11000;
+
+  /* ── Motion (minimal, snappy — no overshoot / bounce) ── */
+  --ds-dur-instant: 70ms;
+  --ds-dur-fast: 100ms;
+  --ds-dur-normal: 130ms;
+  --ds-dur-slow: 165ms;
+  --ds-dur-entrance: 145ms;
+
+  --ds-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ds-ease-out-soft: cubic-bezier(0.25, 1, 0.5, 1);
+  /* Prefer --ds-ease-out; “spring” kept as alias for older rules — no elastic curve */
+  --ds-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --ds-spinner-dur: 0.55s;
+  --ds-active-scale: 0.98;
+  --ds-active-scale-sm: 0.94;
+
+  /* Git working tree / file list + inline diff (use with app --status-*) */
+  --ds-git-add-fg: color-mix(in srgb, var(--status-success) 88%, var(--text-strong));
+  --ds-git-add-bg: color-mix(in srgb, var(--status-success) 14%, transparent);
+  --ds-git-add-border: color-mix(in srgb, var(--status-success) 40%, transparent);
+  --ds-git-del-fg: color-mix(in srgb, var(--status-error) 88%, var(--text-strong));
+  --ds-git-del-bg: color-mix(in srgb, var(--status-error) 12%, transparent);
+  --ds-git-del-border: color-mix(in srgb, var(--status-error) 40%, transparent);
+  --ds-git-mod-fg: color-mix(in srgb, var(--status-warning) 90%, var(--text-strong));
+  --ds-git-mod-bg: color-mix(in srgb, var(--status-warning) 14%, transparent);
+  --ds-git-mod-border: color-mix(in srgb, var(--status-warning) 40%, transparent);
+  --ds-git-staged-row-bg: color-mix(in srgb, var(--status-success) 9%, transparent);
+  --ds-git-staged-row-border: color-mix(in srgb, var(--status-success) 34%, transparent);
+  --ds-git-error-bg: color-mix(in srgb, var(--status-error) 9%, transparent);
+  --ds-git-error-border: color-mix(in srgb, var(--status-error) 26%, transparent);
+  --ds-git-error-text: color-mix(in srgb, var(--status-error) 52%, var(--text-emphasis));
+}
+
+@supports (corner-shape: squircle) {
+  .sidebar:not(.sidebar--embedded),
+  .right-panel,
+  .composer,
+  .tabbar,
+  .debug-panel,
+  .cc-tree-panel,
+  .cc-event-log,
+  .cc-thread-dock,
+  .cc-deck-island,
+  .cc-deck-island__strip,
+  .cc-flow-wrap .cc-minimap-dock,
+  .cc-minimap-dock__chrome--collapsed,
+  .cc-hotkey-overlay__panel,
+  .settings-window {
+    corner-shape: squircle;
+  }
+}

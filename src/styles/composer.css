@@ -1,0 +1,2294 @@
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-panel-gap);
+  -webkit-app-region: no-drag;
+  padding: 12px 32px 24px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-composer);
+  backdrop-filter: blur(16px) saturate(1.08);
+  -webkit-backdrop-filter: blur(16px) saturate(1.08);
+  grid-column: 1;
+  grid-row: 3;
+  border-radius: var(--ds-radius-squircle, 1.25rem) var(--ds-radius-squircle, 1.25rem) 0 0;
+}
+
+.cc-thread-dock .composer {
+  grid-column: unset;
+  grid-row: unset;
+  padding: 12px 16px 8px;
+  gap: 6px;
+  flex-shrink: 0;
+  border-top: 1px solid color-mix(in oklch, var(--cc-border-unit, var(--border-subtle)) 42%, transparent);
+  background: transparent;
+  margin-top: 0;
+  border-radius: 0;
+}
+
+.cc-thread-dock .composer-input-shell {
+  /* Single line: vertically centered vs send cluster; multiline: bottom-align */
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  min-height: 0;
+  border-radius: var(--ds-radius-squircle-sm, 0.75rem);
+  /* Flat field: no inset “recess” — match the dock surface */
+  box-shadow: none;
+}
+
+.cc-thread-dock .composer-input-shell--dock-multiline {
+  align-items: flex-end;
+}
+
+.cc-thread-dock .composer-input-shell:focus-within {
+  border-color: color-mix(in srgb, var(--border-accent) 38%, var(--border-muted));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--border-accent) 22%, transparent);
+}
+
+.cc-thread-dock .composer-input-shell textarea {
+  min-height: 26px;
+  height: auto;
+  max-height: 200px;
+  padding: 7px 4px 7px 2px;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-x: hidden;
+}
+
+.composer-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-muted);
+}
+
+.composer-queue-title {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-fainter);
+}
+
+.composer-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.composer-queue-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: var(--surface-item);
+  color: var(--text-quiet);
+  font-size: 11px;
+}
+
+.composer-queue-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-queue-menu {
+  border: none;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 11px;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.composer-queue-menu:hover {
+  color: var(--text-stronger);
+}
+
+.composer-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.composer-input-shell {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: var(--ds-panel-gap);
+  box-sizing: border-box;
+  min-height: 60px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-muted);
+  background: var(--surface-card);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--text-strong) 4%, transparent);
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease-out),
+    box-shadow var(--ds-dur-fast) var(--ds-ease-out);
+}
+
+/* Popover: anchored so its bottom-left stays above the caret (see Composer layout). */
+.composer-slash-menu {
+  box-sizing: border-box;
+  max-width: min(280px, calc(100vw - 16px));
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--ds-popover-bg);
+  border: 1px solid var(--ds-popover-border);
+  box-shadow: var(--ds-popover-shadow);
+  scrollbar-gutter: stable;
+}
+
+/* Bottom edge + `bottom` (set inline) — grows upward; no translate hacks. */
+.composer-slash-menu--fixed {
+  position: fixed;
+  z-index: calc(var(--ds-layer-toast) + 100);
+  top: auto;
+  transition: opacity var(--ds-dur-fast) var(--ds-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-slash-menu--fixed {
+    transition: none;
+  }
+}
+
+.composer-slash-empty {
+  padding: var(--ds-panel-gap) 10px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ds-text-faint);
+}
+
+.composer-slash-empty--loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.composer-slash-empty--loading .caret-dot-loader__label {
+  color: var(--ds-text-faint);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.composer-slash-footnote {
+  margin-top: 4px;
+  padding: 6px 8px 4px;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--ds-text-faint);
+  border-top: 1px solid var(--border-muted);
+}
+
+.composer-slash-item {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--ds-panel-gap);
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ds-popover-item-text);
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--ds-dur-fast) var(--ds-ease-out),
+    color var(--ds-dur-fast) var(--ds-ease-out);
+}
+
+.composer-slash-item:focus {
+  outline: none;
+}
+
+.composer-slash-item:focus-visible {
+  outline: 2px solid var(--ds-modal-focus-ring);
+  outline-offset: 1px;
+}
+
+.composer-slash-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.composer-slash-item:hover,
+.composer-slash-item.is-active {
+  background: color-mix(in oklch, var(--surface-item) 82%, var(--border-muted));
+  color: var(--ds-popover-item-text-active);
+}
+
+.composer-slash-name {
+  font-weight: 600;
+  font-family: var(--cc-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--ds-text-subtle);
+}
+
+.composer-slash-item.is-active .composer-slash-name {
+  color: var(--ds-text-strong);
+}
+
+.composer-slash-meta {
+  flex-shrink: 0;
+  align-self: center;
+  max-width: 38%;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  color: var(--text-faint);
+  text-align: right;
+}
+
+.composer-slash-desc {
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--ds-text-faint);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.composer-slash-item.is-active .composer-slash-desc {
+  color: var(--text-muted);
+}
+
+.cc-thread-dock .composer-slash-item {
+  min-height: 40px;
+  padding: 6px 7px;
+}
+
+.cc-thread-dock .composer-slash-meta {
+  font-size: 9px;
+  max-width: 42%;
+}
+
+.composer-input-shell:focus-within {
+  border-color: color-mix(in srgb, var(--border-accent) 38%, var(--border-muted));
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, var(--text-strong) 5%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--border-accent) 22%, transparent);
+}
+
+.composer-input-shell textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 60px;
+  min-height: 52px;
+  resize: none;
+  border-radius: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 4px 2px 4px 0;
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-app-region: no-drag;
+}
+
+.composer-input-shell textarea:focus {
+  outline: none;
+}
+
+/*
+ * Model + send: one fused pill (model cell | divider | action) so nothing floats loosely
+ * beside the arrow.
+ */
+.composer-send-cluster {
+  --composer-cluster-focus-inset: inset 0 0 0 2px color-mix(in srgb, var(--caret-amber) 26%, transparent);
+  display: inline-flex;
+  flex-direction: row;
+  align-items: stretch;
+  flex: 0 1 auto;
+  min-width: 5rem;
+  height: 32px;
+  max-width: min(100%, 17.75rem);
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklch, var(--border-muted) 82%, var(--caret-amber) 10%);
+  background: color-mix(in oklch, var(--surface-card) 94%, var(--border-muted));
+  box-sizing: border-box;
+  /* Popover for thinking/access anchors above the gear; must not clip (see __tail). */
+  overflow: visible;
+  -webkit-app-region: no-drag;
+}
+
+.composer-send-cluster__tail {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-width: 0;
+  border-radius: 0 999px 999px 0;
+  overflow: hidden;
+}
+
+.composer-send-cluster__dictation {
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  border-right: 1px solid color-mix(in oklch, var(--border-muted) 90%, transparent);
+  padding: 0 2px 0 4px;
+  min-height: 100%;
+}
+
+/* Between agent model picker and send: one muted rail + send’s accent edge only */
+.composer-send-cluster__dictation--inline {
+  padding: 0 1px 0 2px;
+  border-right: none;
+}
+
+.composer-send-cluster__dictation--inline .dictation-ptt--live {
+  padding: 0 2px 0 0;
+  gap: 3px;
+  align-items: center;
+}
+
+.composer-send-cluster__dictation--inline .dictation-ptt__meter-wrap {
+  padding: 2px 3px 2px 2px;
+}
+
+.composer-send-cluster__dictation--inline .dictation-ptt--process {
+  padding: 0 2px;
+}
+
+/* Dictation: toggle record, capsule meter, stop + cancel, compact processing */
+.dictation-ptt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  box-sizing: border-box;
+  color: var(--text-muted);
+  -webkit-app-region: no-drag;
+}
+
+/* Start + blocked: one surface (button or inert status), mic icon only */
+.dictation-ptt:is(.dictation-ptt--start, .dictation-ptt--blocked) {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0;
+  min-height: 28px;
+  padding: 3px 6px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  border: 0.5px solid color-mix(in oklch, var(--border-muted) 94%, transparent);
+  background: color-mix(in oklch, var(--surface-card) 97%, var(--text-strong) 1.5%);
+  color: var(--text-muted);
+  -webkit-app-region: no-drag;
+}
+
+.dictation-ptt--start {
+  margin: 0;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease-out),
+    background var(--ds-dur-fast) var(--ds-ease-out),
+    color var(--ds-dur-fast) var(--ds-ease-out);
+}
+
+.dictation-ptt--start:hover:not(:disabled) {
+  border-color: color-mix(in oklch, var(--border-muted) 82%, var(--caret-amber) 10%);
+  background: color-mix(in oklch, var(--surface-card) 94%, var(--text-strong) 2.5%);
+  color: var(--text-accent);
+}
+
+.dictation-ptt--start:focus-visible {
+  outline: none;
+  box-shadow: var(--composer-cluster-focus-inset, inset 0 0 0 2px color-mix(in srgb, var(--caret-amber) 26%, transparent));
+}
+
+.dictation-ptt--start:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.dictation-ptt--start:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictation-ptt--start:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+.dictation-ptt--blocked {
+  cursor: default;
+  opacity: 0.78;
+  border-color: color-mix(in oklch, var(--border-muted) 96%, transparent);
+}
+
+.dictation-ptt__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0 1px;
+  color: inherit;
+}
+
+.dictation-ptt__icon svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  fill: none;
+}
+
+.dictation-ptt__icon--muted {
+  opacity: 0.5;
+}
+
+.composer-send-cluster__dictation--inline .dictation-ptt:is(.dictation-ptt--start, .dictation-ptt--blocked) {
+  min-height: 26px;
+  padding: 2px 5px;
+  border-radius: 6px;
+}
+
+.dictation-ptt--live {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px 0 0;
+  color: var(--text-muted);
+}
+
+.dictation-ptt__meter-wrap {
+  display: flex;
+  align-items: center;
+  padding: 4px 7px;
+}
+
+.dictation-ptt__meter-well {
+  position: relative;
+  /* Bars only — no pill border/shadow/fill behind the waveform */
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.dictation-meter-waveform {
+  display: block;
+  line-height: 0;
+}
+
+/* Tasteful “live” presence: soft ambient under the bars only while listening. */
+.dictation-meter-waveform[data-listening="true"] {
+  filter: drop-shadow(0 0 4px color-mix(in oklch, var(--caret-amber) 32%, transparent));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictation-meter-waveform[data-listening="true"] {
+    filter: none;
+  }
+}
+
+.dictation-meter-waveform__inner {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: center;
+  box-sizing: content-box;
+}
+
+.dictation-meter-waveform__bar {
+  display: block;
+  flex-shrink: 0;
+  /* Light top edge + depth — reads as “glass” on the mic meter, not flat paint */
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklch, var(--caret-amber) 65%, white 10%) 0%,
+    var(--caret-amber) 52%,
+    color-mix(in oklch, var(--caret-amber) 78%, var(--text-strong) 8%) 100%
+  );
+  box-shadow: none;
+  transition:
+    height 0.18s cubic-bezier(0.25, 0.88, 0.32, 1),
+    opacity 0.16s cubic-bezier(0.25, 0.88, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictation-meter-waveform__bar {
+    transition: none;
+  }
+}
+
+.dictation-ptt__stop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--caret-amber) 18%, transparent);
+  color: var(--caret-amber);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    color var(--ds-dur-fast) var(--ds-ease-out),
+    background var(--ds-dur-fast) var(--ds-ease-out);
+}
+
+.dictation-ptt__stop svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+/* Send-cluster strip: match row height, keep done flush next to Send. */
+.composer-send-cluster__dictation--inline .dictation-ptt__stop,
+.composer-send-cluster__dictation--inline .dictation-ptt__cancel {
+  width: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 7px;
+}
+
+.composer-send-cluster__dictation--inline .dictation-ptt__stop svg {
+  width: 11px;
+  height: 11px;
+}
+
+.composer-send-cluster__dictation--inline .dictation-ptt__cancel svg {
+  width: 11px;
+  height: 11px;
+}
+
+.dictation-ptt__stop:hover {
+  color: var(--text-accent);
+  background: color-mix(in oklch, var(--caret-amber) 28%, var(--text-strong) 4%);
+}
+
+.dictation-ptt__stop:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--caret-amber) 38%, transparent);
+}
+
+.dictation-ptt__cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  margin: 0;
+  padding: 0;
+  border: 0.5px solid transparent;
+  border-radius: 8px;
+  box-sizing: border-box;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    color var(--ds-dur-fast) var(--ds-ease-out),
+    background var(--ds-dur-fast) var(--ds-ease-out),
+    border-color var(--ds-dur-fast) var(--ds-ease-out);
+}
+
+.dictation-ptt__cancel svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.dictation-ptt__cancel:hover {
+  color: var(--text-stronger);
+  background: color-mix(in oklch, var(--text-strong) 4%, transparent);
+  border-color: color-mix(in oklch, var(--border-muted) 70%, transparent);
+}
+
+.dictation-ptt__cancel:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--caret-amber) 28%, transparent);
+  border-radius: 10px;
+}
+
+.dictation-ptt--process {
+  padding: 0 3px 0 1px;
+  min-width: 32px;
+}
+
+.composer-send-cluster__settings {
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  border-right: 1px solid color-mix(in oklch, var(--border-muted) 90%, transparent);
+  /* Align column with the pill’s left cap so hovers don’t read as a square slab */
+  border-radius: 999px 0 0 999px;
+}
+
+.composer-config-trigger--send-cluster {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  min-width: 30px;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 999px 0 0 999px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  overflow: hidden;
+  transition:
+    background var(--ds-dur-fast) var(--ds-ease-out),
+    color var(--ds-dur-fast) var(--ds-ease-out);
+}
+
+.composer-config-trigger--send-cluster svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  fill: none;
+}
+
+.composer-config-trigger--send-cluster:hover:not(:disabled) {
+  color: var(--text-accent);
+  background: color-mix(in oklch, var(--text-strong) 5%, transparent);
+}
+
+.composer-config-trigger--send-cluster:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.composer-config-trigger--send-cluster.is-active {
+  color: var(--text-accent);
+  background: color-mix(in oklch, var(--surface-card) 92%, var(--caret-amber) 8%);
+}
+
+.composer-config-trigger--send-cluster:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.composer-send-cluster__model {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 8px;
+  border-right: 1px solid color-mix(in oklch, var(--border-muted) 90%, transparent);
+  transition: background-color var(--ds-dur-fast) var(--ds-ease-out-soft);
+}
+
+/* Sizing ruler for thread-dock model width (active label, not longest option). */
+.composer-send-cluster__model-ruler {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+  left: 0;
+  top: 0;
+  width: max-content;
+  height: 0;
+  overflow: hidden;
+  line-height: 1.25;
+}
+
+.composer-send-cluster__model:hover:has(.composer-send-cluster__select:not(:disabled)) {
+  background: color-mix(in oklch, var(--text-strong) 2.5%, transparent);
+}
+
+.composer-send-cluster__select {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  padding: 0 22px 0 2px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 500;
+  font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  letter-spacing: 0.01em;
+  color: var(--text-stronger);
+  line-height: 32px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-sizing: border-box;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ds-picker-caret) 50%),
+    linear-gradient(135deg, var(--ds-picker-caret) 50%, transparent 50%);
+  background-position: calc(100% - 8px) 50%, calc(100% - 4px) 50%;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+  transition:
+    color var(--ds-dur-fast) var(--ds-ease-out-soft),
+    opacity var(--ds-dur-fast) var(--ds-ease-out-soft);
+}
+
+.composer-send-cluster__model:hover .composer-send-cluster__select:not(:disabled) {
+  color: var(--text-accent);
+}
+
+.composer-send-cluster__select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background-image: none;
+  padding-right: 4px;
+  color: var(--text-muted);
+}
+
+.composer-send-cluster__select:focus {
+  outline: none;
+}
+
+.composer-send-cluster__select:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.composer-send-cluster:focus-within {
+  /* No ring on the fused pill when a control inside is focused. */
+  border-color: color-mix(in oklch, var(--border-muted) 82%, var(--caret-amber) 10%);
+  box-shadow: none;
+}
+
+.composer-submit--in-cluster {
+  width: 32px;
+  min-width: 32px;
+  height: auto;
+  align-self: stretch;
+  border-radius: 0;
+  flex-shrink: 0;
+}
+
+.composer-submit--in-cluster.composer-submit--send {
+  border: none;
+  border-left: 1px solid color-mix(in srgb, var(--caret-amber) 42%, var(--border-subtle));
+  border-radius: 0 999px 999px 0;
+  overflow: hidden;
+}
+
+.composer-submit--in-cluster.composer-submit--stop {
+  border: none;
+  border-left: 1px solid color-mix(in srgb, var(--caret-red) 38%, var(--border-subtle));
+  border-radius: 0 999px 999px 0;
+  overflow: hidden;
+}
+
+.composer-submit--in-cluster.composer-submit--send:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.composer-submit--in-cluster.composer-submit--stop:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Dictation is nested in the send cluster — match no-ring treatment. */
+.composer-send-cluster .dictation-ptt--start:focus-visible,
+.composer-send-cluster .dictation-ptt__stop:focus-visible,
+.composer-send-cluster .dictation-ptt__cancel:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.cc-thread-dock .composer-send-cluster {
+  height: 34px;
+  /* Let model + actions grow with the active label; textarea stays `flex: 1`. */
+  max-width: 100%;
+}
+
+.cc-thread-dock .composer-config-trigger--send-cluster {
+  width: 32px;
+  min-width: 32px;
+}
+
+.cc-thread-dock .composer-config-trigger--send-cluster svg {
+  width: 14px;
+  height: 14px;
+}
+
+.cc-thread-dock .composer-send-cluster__model {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding-left: 6px;
+}
+
+.cc-thread-dock .composer-send-cluster__select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 34px;
+  line-height: 34px;
+  font-size: 10px;
+  padding-right: 20px;
+  background-position: calc(100% - 7px) 50%, calc(100% - 3px) 50%;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.cc-thread-dock .composer-submit--in-cluster {
+  width: 34px;
+  min-width: 34px;
+}
+
+.composer-auth-failure {
+  margin: 6px 0 0;
+  padding: 4px 6px 4px 4px;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--text-danger);
+  border-radius: 6px;
+  background: color-mix(in oklch, var(--status-error) 9%, var(--surface-card));
+  border: 1px solid color-mix(in oklch, var(--status-error) 28%, var(--border-subtle));
+}
+
+.composer-submit {
+  flex-shrink: 0;
+  padding: 0;
+  border-radius: 999px;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background var(--ds-dur-fast) var(--ds-ease-out),
+    border-color var(--ds-dur-fast) var(--ds-ease-out),
+    transform var(--ds-dur-fast) var(--ds-ease-out);
+}
+
+.composer-submit--send {
+  border: 1px solid color-mix(in srgb, var(--caret-amber) 52%, var(--border-subtle));
+  background: var(--caret-amber);
+  color: var(--caret-void);
+}
+
+.composer-submit--send:hover:not(:disabled) {
+  background: var(--caret-amber-hover);
+  border-color: var(--caret-amber-hover);
+  box-shadow: none;
+}
+
+.composer-submit--send:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--caret-amber) 58%, var(--caret-void));
+  outline-offset: 2px;
+}
+
+.composer-submit--send:active:not(:disabled) {
+  transform: scale(var(--ds-active-scale-sm));
+}
+
+.composer-submit--send svg {
+  width: 14px;
+  height: 14px;
+}
+
+.composer-submit--stop {
+  border: 1px solid color-mix(in srgb, var(--caret-red) 45%, var(--border-subtle));
+  background: color-mix(in srgb, var(--caret-red) 12%, transparent);
+  color: var(--caret-red);
+}
+
+.composer-submit--stop:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--caret-red) 20%, transparent);
+  border-color: color-mix(in srgb, var(--caret-red) 58%, var(--border-subtle));
+  box-shadow: none;
+}
+
+.composer-submit--stop:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--caret-red) 48%, transparent);
+  outline-offset: 2px;
+}
+
+.composer-submit--stop:active:not(:disabled) {
+  transform: scale(var(--ds-active-scale-sm));
+}
+
+.composer-stop-square {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.composer.is-disabled {
+  opacity: 0.7;
+}
+
+.composer-input-shell textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  color: var(--text-fainter);
+}
+
+.composer-submit--send:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  background: var(--surface-control-disabled);
+  color: var(--text-fainter);
+  border-color: var(--border-subtle);
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-submit,
+  .composer-select-wrap {
+    transition: none;
+  }
+
+  .composer-submit:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+.composer-select:disabled {
+  cursor: not-allowed;
+  color: var(--text-fainter);
+  background-image: none;
+}
+
+.composer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-top: 5px;
+  border-top: 1px solid color-mix(in oklch, var(--border-muted) 65%, transparent);
+  gap: var(--ds-panel-gap) var(--ds-panel-gap);
+}
+
+.cc-thread-dock .composer-bar {
+  border-top-color: color-mix(in oklch, var(--cc-border-unit, var(--border-muted)) 38%, transparent);
+  padding-top: var(--ds-panel-gap);
+  row-gap: 6px;
+  column-gap: var(--ds-panel-gap);
+}
+
+.cc-thread-dock .composer-select-wrap {
+  min-height: 28px;
+  padding: 2px 6px 2px 4px;
+  gap: 4px;
+}
+
+.cc-thread-dock .composer-context-ring {
+  width: 18px;
+  height: 18px;
+}
+
+.composer-bar-start {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  max-width: min(34vw, 12.35rem);
+  min-width: 0;
+}
+
+.cc-thread-dock .composer-bar-start {
+  /* Share the dock row with the thread cluster: let workspace + branch use remaining width. */
+  max-width: none;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Fill the left composer zone; workspace width is set from the *active* label in JS. */
+.cc-thread-dock .composer-bar-start > .composer-workspace-context {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.composer-bar-end {
+  margin-left: auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ds-panel-gap);
+  flex-shrink: 0;
+}
+
+.cc-thread-dock .composer-bar-end {
+  /* Width follows thread cluster + context ring; do not stretch across the deck. */
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  column-gap: 6px;
+}
+
+.cc-thread-dock .composer-bar-end .composer-context {
+  margin-left: 0;
+}
+
+/* Select + new-thread control: one tight unit beside the context ring. */
+.composer-thread-dock-cluster {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(34ch, 72vw);
+  gap: 4px;
+}
+
+/* Thread switcher — capped width; full label in `title` / dropdown options. */
+.composer-thread-context {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--text-muted);
+}
+
+.composer-thread-context__select {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+
+.composer-thread-context .composer-thread-context__select {
+  text-overflow: ellipsis;
+}
+
+.cc-thread-dock .composer-thread-context {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.composer-dock-new-thread {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: var(--ds-picker-radius);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--ds-dur-fast) var(--ds-ease-out),
+    background var(--ds-dur-fast) var(--ds-ease-out),
+    transform var(--ds-dur-instant) var(--ds-ease-out);
+}
+
+.composer-dock-new-thread svg {
+  width: 13px;
+  height: 13px;
+}
+
+.composer-dock-new-thread:hover:not(:disabled) {
+  color: color-mix(in oklch, var(--caret-amber) 88%, var(--text-muted) 12%);
+  background: color-mix(in oklch, var(--caret-amber) 10%, transparent);
+}
+
+.composer-dock-new-thread:active:not(:disabled) {
+  transform: scale(var(--ds-active-scale-sm));
+}
+
+.composer-dock-new-thread:focus-visible {
+  outline: var(--ds-picker-focus-outline);
+  outline-offset: var(--ds-picker-focus-offset);
+}
+
+.composer-dock-new-thread:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cc-thread-dock .composer-dock-new-thread {
+  width: 24px;
+  height: 24px;
+}
+
+.cc-thread-dock .composer-dock-new-thread svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Narrow deck / touch: readable targets without blowing up default desktop density */
+@media (max-width: 780px) {
+  .cc-thread-dock .composer-bar-end {
+    gap: 10px;
+  }
+
+  .cc-thread-dock .composer-dock-new-thread {
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
+  }
+
+  .cc-thread-dock .composer-dock-new-thread svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+@media (pointer: coarse) {
+  .cc-thread-dock .composer-dock-new-thread {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .cc-thread-dock .composer-dock-new-thread svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .cc-thread-dock .composer-thread-context__select {
+    min-height: 44px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-dock-new-thread {
+    transition: none;
+  }
+
+  .composer-dock-new-thread:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+.composer-context {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.composer-workspace-context {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+
+.composer-workspace-context__primary {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  min-width: 0;
+  width: 100%;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--text-muted);
+}
+
+.composer-workspace-context__workspace {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 7.65rem;
+  font-weight: 500;
+  color: var(--text-stronger);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-workspace-context__sep {
+  flex-shrink: 0;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--text-faint);
+  opacity: 0.75;
+}
+
+.composer-workspace-context__branch-group {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 4.65rem;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 3px;
+}
+
+.composer-workspace-context__branch-icon {
+  width: 10px;
+  height: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  opacity: 0.72;
+}
+
+.composer-workspace-context__branch-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.composer-workspace-context__branch {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Inline footers: native selects match labels; flex shares the bar — no fixed widths (avoids overlap). */
+.composer-workspace-context__select {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  line-height: inherit;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-workspace-context__select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.composer-workspace-context__select:focus-visible {
+  outline: var(--ds-picker-focus-outline);
+  outline-offset: var(--ds-picker-focus-offset);
+  border-radius: var(--ds-picker-radius-inline);
+}
+
+.composer-workspace-context__select--workspace {
+  width: 100%;
+  font-weight: 500;
+  color: var(--text-stronger);
+}
+
+.composer-workspace-context__select--branch {
+  width: 100%;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--text-faint);
+}
+
+.composer-workspace-context__thread {
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  color: var(--text-fainter);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+/* Tight left group: workspace | · | branch; grow/shrink as a unit when long (capped
+   by fit-content(100%) on the parent) — never a half-bar gap between the two. */
+.cc-thread-dock .composer-workspace-context__primary {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.cc-thread-dock .composer-workspace-context__sep {
+  flex: 0 0 auto;
+}
+
+/* Wrapper: does not take half the row — the inner select width is content-driven. */
+.cc-thread-dock .composer-workspace-select-sizer {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.cc-thread-dock .composer-workspace-select-sizer__ruler {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+  left: 0;
+  top: 0;
+  width: max-content;
+  height: 0;
+  overflow: hidden;
+  line-height: 1.25;
+}
+
+/* Thread-dock: both pickers share one flat control look (not “system” / mono branch). */
+.cc-thread-dock
+  .composer-workspace-select-sizer
+  .composer-workspace-context__select--workspace,
+.cc-thread-dock
+  .composer-workspace-select-sizer--branch
+  .composer-workspace-context__select--branch {
+  -webkit-tap-highlight-color: transparent;
+  min-width: 0;
+  min-height: 1.2em;
+  line-height: 1.25;
+  white-space: nowrap;
+  max-width: 100%;
+  box-sizing: border-box;
+  /* Width set in JS (ruler); don’t add field-sizing + JS at once. */
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 500;
+  font-family: inherit;
+  border-radius: var(--ds-picker-radius-inline, 0.25rem);
+  background: transparent;
+  outline: none;
+}
+
+.cc-thread-dock
+  .composer-workspace-select-sizer
+  .composer-workspace-context__select--workspace {
+  color: var(--text-stronger);
+}
+
+.cc-thread-dock
+  .composer-workspace-select-sizer--branch
+  .composer-workspace-context__select--branch {
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+}
+
+.cc-thread-dock
+  .composer-workspace-select-sizer
+  .composer-workspace-context__select--workspace:focus,
+.cc-thread-dock
+  .composer-workspace-select-sizer--branch
+  .composer-workspace-context__select--branch:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.cc-thread-dock
+  .composer-workspace-select-sizer
+  .composer-workspace-context__select--workspace:focus-visible,
+.cc-thread-dock
+  .composer-workspace-select-sizer--branch
+  .composer-workspace-context__select--branch:focus-visible {
+  outline: var(--ds-picker-focus-outline);
+  outline-offset: var(--ds-picker-focus-offset);
+  border-radius: var(--ds-picker-radius-inline);
+  box-shadow: none;
+}
+
+.cc-thread-dock
+  .composer-workspace-context__primary
+  > span.composer-workspace-context__workspace {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: none;
+}
+
+/* Read-only label can wrap within its half instead of shoving the branch column. */
+.cc-thread-dock
+  span.composer-workspace-context__workspace:not(.composer-workspace-context__select) {
+  white-space: normal;
+  word-break: break-word;
+}
+
+.cc-thread-dock .composer-workspace-context__select--workspace,
+.cc-thread-dock .composer-workspace-context__select--branch {
+  overflow: visible;
+  text-overflow: unset;
+}
+
+.cc-thread-dock .composer-workspace-context__branch-group {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: none;
+  box-sizing: border-box;
+}
+
+/* Sizer + measured width; no flex:1 (avoids “longest branch option” width). */
+.cc-thread-dock .composer-workspace-context__branch-group .composer-workspace-context__branch,
+.cc-thread-dock .composer-workspace-context__branch-group .composer-workspace-context__select--branch {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cc-thread-dock .composer-workspace-context__branch-group span.composer-workspace-context__branch {
+  overflow: visible;
+  text-overflow: unset;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.composer-context-ring {
+  --context-free: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  background:
+    radial-gradient(circle, var(--surface-context-core) 54%, transparent 56%),
+    conic-gradient(
+      from 180deg,
+      hsl(calc(120deg * var(--context-free) / 100), 80%, 55%)
+        calc(var(--context-free) * 1%),
+      var(--border-strong) 0
+    );
+  transition: background var(--ds-dur-normal) var(--ds-ease-out-soft);
+}
+
+.composer-context-ring::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%) translateY(4px);
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--surface-command);
+  color: var(--text-emphasis);
+  font-size: 10px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--ds-dur-fast) var(--ds-ease-out),
+    transform var(--ds-dur-fast) var(--ds-ease-out);
+  border: 1px solid var(--border-subtle);
+}
+
+.composer-context-ring:hover::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.composer-context-value {
+  font-weight: 600;
+  font-size: 6px;
+  color: var(--text-quiet);
+}
+
+
+.composer-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 6px;
+  min-height: 30px;
+  box-sizing: border-box;
+  border-radius: var(--ds-picker-radius);
+  background: color-mix(in oklch, var(--ds-picker-surface) 92%, transparent);
+  border: 1px solid var(--ds-picker-border);
+  width: max-content;
+  max-width: 100%;
+  transition:
+    background var(--ds-dur-fast) var(--ds-ease-out),
+    border-color var(--ds-dur-fast) var(--ds-ease-out),
+    outline-color var(--ds-dur-fast) var(--ds-ease-out);
+}
+
+.composer-select-wrap:hover:not(:focus-within) {
+  border-color: var(--ds-picker-hover-border);
+  background: color-mix(in oklch, var(--ds-picker-surface) 88%, var(--border-muted));
+}
+
+.composer-select-wrap:focus-within {
+  outline: var(--ds-picker-focus-outline-strong);
+  outline-offset: var(--ds-picker-focus-offset);
+  border-color: color-mix(in srgb, var(--caret-amber) 28%, var(--ds-picker-border));
+  background: color-mix(in oklch, var(--ds-picker-surface) 90%, var(--border-muted));
+}
+
+.composer-icon {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+}
+
+.composer-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.composer-select {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-stronger);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  padding: 2px 12px 2px 0;
+  margin: 0;
+  cursor: pointer;
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ds-picker-caret) 50%),
+    linear-gradient(135deg, var(--ds-picker-caret) 50%, transparent 50%);
+  background-position: calc(100% - 5px) 50%, calc(100% - 1px) 50%;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+}
+
+.composer-select--model {
+  min-width: 4.75rem;
+  max-width: min(9.5rem, 100%);
+}
+
+.composer-select--effort {
+  min-width: 5.25rem;
+  max-width: min(10rem, 100%);
+}
+
+.composer-select--approval {
+  min-width: 6.75rem;
+  max-width: min(11rem, 100%);
+}
+
+.composer-select:focus {
+  outline: none;
+}
+
+.composer-select:focus-visible {
+  outline: none;
+}
+
+.composer-select-wrap:focus-within .composer-select {
+  color: var(--text-stronger);
+}
+
+/* Model-adjacent popover: thinking + access (sidebar-style rows, compact) */
+.composer-config-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  align-self: center;
+}
+
+.composer-config-wrap.composer-config-wrap--send-cluster {
+  display: flex;
+  align-items: stretch;
+  align-self: stretch;
+}
+
+.composer-config-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--surface-card);
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background var(--ds-dur-fast) var(--ds-ease-out),
+    color var(--ds-dur-fast) var(--ds-ease-out),
+    border-color var(--ds-dur-fast) var(--ds-ease-out);
+}
+
+.composer-config-trigger svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  fill: none;
+}
+
+.composer-config-trigger:hover:not(:disabled) {
+  color: var(--text-accent);
+  background: color-mix(in srgb, var(--caret-amber) 6%, var(--surface-card));
+}
+
+.composer-config-trigger:focus-visible {
+  outline: var(--ds-picker-focus-outline-strong);
+  outline-offset: var(--ds-picker-focus-offset);
+}
+
+.composer-config-trigger.is-active {
+  color: var(--text-accent);
+  background: color-mix(in srgb, var(--caret-amber) 10%, var(--surface-card));
+  border-color: color-mix(
+    in srgb,
+    var(--caret-amber) 18%,
+    var(--border-muted)
+  );
+}
+
+.composer-config-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Session settings: match sidebar settings popover weight (quieter than default ds-shadow) */
+.composer-config-popover {
+  /*
+   * Theme tokens (e.g. --surface-messages) often carry alpha. Session menu is a real panel — fully opaque
+   * so the strip behind the composer / map does not read through. Relative color: same l/c/h, alpha=1.
+   */
+  --composer-config-popover-surface: var(--ds-popover-bg, var(--surface-popover));
+  --composer-config-popover-surface: oklch(
+    from var(--ds-popover-bg, var(--surface-popover)) l c h / 1
+  );
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 12.75rem;
+  max-width: min(16rem, calc(100vw - 32px));
+  padding: calc(var(--ds-panel-gap, 8px) + 2px);
+  gap: 0;
+  background: var(--composer-config-popover-surface);
+  /* Solid menu: do not pick up the deck’s glassy blur through the popover. */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid var(--ds-border-subtle, var(--border-subtle));
+  box-shadow:
+    0 1px 0 color-mix(in oklch, var(--text-primary) 3.5%, transparent),
+    0 10px 32px color-mix(in oklch, var(--text-primary) 6.5%, transparent);
+  border-radius: 10px;
+  color: var(--text-muted);
+}
+
+.cc-thread-dock .composer-config-popover {
+  z-index: calc(var(--ds-layer-modal, 10000) + 20);
+  /* Match the dock; oklch(from …) keeps the same paper tone as --cc-bg-deck without see-through. */
+  --composer-config-popover-surface: var(
+    --cc-bg-deck,
+    var(--surface-messages, var(--ds-popover-bg, var(--surface-popover)))
+  );
+  --composer-config-popover-surface: oklch(
+    from
+      var(
+        --cc-bg-deck,
+        var(--surface-messages, var(--ds-popover-bg, var(--surface-popover)))
+      )
+      l c h / 1
+  );
+}
+
+.composer-config-popover .sidebar-settings-row {
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.composer-config-popover .composer-max-mode-toggle {
+  flex-shrink: 0;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--ds-picker-border, var(--ds-border-subtle, var(--border-subtle)));
+  background: var(
+    --surface-control,
+    var(--composer-config-popover-surface, var(--ds-popover-bg, var(--surface-popover)))
+  );
+  padding: 0 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition:
+    background var(--ds-dur-normal) var(--ds-ease-out-soft),
+    border-color var(--ds-dur-normal) var(--ds-ease-out-soft);
+}
+
+.composer-config-popover .composer-max-mode-toggle.is-on {
+  justify-content: flex-end;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--caret-amber) 50%, var(--border-strong)),
+    color-mix(in srgb, var(--caret-amber-dim) 45%, var(--border-stronger))
+  );
+  border-color: var(--border-accent);
+}
+
+.composer-config-popover .composer-max-mode-toggle:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.composer-config-popover .composer-max-mode-toggle:focus-visible {
+  outline: var(--ds-picker-focus-outline-strong, 2px solid var(--border-accent));
+  outline-offset: 2px;
+}
+
+.composer-config-popover .composer-max-mode-knob {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--surface-card-strong);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+/* One divider + padding: only on real menu rows, not on subline helpers */
+.composer-config-popover .sidebar-settings-row.composer-config-popover__section {
+  margin: 0;
+  margin-top: var(--ds-panel-gap, 8px);
+  padding: var(--ds-panel-gap, 8px) 0 0;
+  border: none;
+  border-top: 1px solid
+    color-mix(in oklch, var(--ds-border-subtle, var(--border-subtle)) 55%, transparent);
+}
+
+.composer-config-popover__subline {
+  margin: var(--ds-panel-gap, 8px) 0 0;
+  padding: 0;
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 9px;
+  line-height: 1.45;
+  letter-spacing: 0.03em;
+  color: var(--text-faint);
+  word-break: break-word;
+  min-width: 0;
+}
+
+.composer-config-popover__subline--actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 6px;
+}
+
+.composer-config-popover__subline--access-hint {
+  font-size: 10px;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  margin-top: 6px;
+}
+
+.composer-config-popover .composer-config-select,
+.composer-config-popover .composer-config-api-key-input {
+  min-height: 30px;
+  box-sizing: border-box;
+}
+
+.composer-config-popover .composer-dictation-save {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+/* Single row: version + Update (no nested “card” fill — inherit popover only) */
+.composer-agent-cli-line {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.composer-agent-cli-version {
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-agent-cli-update {
+  margin: 0;
+  padding: 2px 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-quiet);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    color var(--ds-dur-fast) var(--ds-ease-out-soft),
+    background-color var(--ds-dur-fast) var(--ds-ease-out-soft);
+}
+
+.composer-agent-cli-update:hover:not(:disabled) {
+  color: var(--text-subtle);
+  background: transparent;
+}
+
+.composer-agent-cli-update:focus-visible {
+  outline: var(--ds-picker-focus-outline-strong);
+  outline-offset: var(--ds-picker-focus-offset, 2px);
+}
+
+.composer-agent-cli-update:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.composer-config-popover .sidebar-settings-row:has(.composer-agent-cli-line) {
+  background: transparent;
+}
+
+.composer-config-popover .composer-agent-cli-line,
+.composer-config-popover .composer-agent-cli-line .composer-agent-cli-version,
+.composer-config-popover .composer-agent-cli-line .composer-agent-cli-update,
+.composer-config-popover
+  .composer-agent-cli-line
+  .composer-agent-cli-update:hover:not(:disabled) {
+  background: transparent;
+}
+
+.composer-config-popover
+  .composer-agent-cli-line
+  .composer-agent-cli-update:hover:not(:disabled) {
+  color: var(--text-subtle);
+}
+
+.composer-config-popover .composer-agent-cli-line .composer-agent-cli-update {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 1px 4px;
+  margin: 0;
+}
+
+.composer-dictation-model-input-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.composer-dictation-model-input-row .composer-config-api-key-input {
+  min-width: 0;
+  flex: 1;
+}
+
+.composer-dictation-save {
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: var(--ds-picker-radius, 6px);
+  border: 1px solid var(--ds-border-subtle, var(--border-muted));
+  background: var(--surface-control);
+  color: var(--text-stronger);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background var(--ds-dur-fast) var(--ds-ease-out-soft),
+    border-color var(--ds-dur-fast) var(--ds-ease-out-soft);
+}
+
+.composer-dictation-save:hover:not(:disabled) {
+  border-color: var(--ds-picker-hover-border, var(--border-muted));
+  background: color-mix(in srgb, var(--caret-amber) 3.5%, var(--surface-control));
+}
+
+.composer-dictation-save:focus-visible {
+  outline: var(--ds-picker-focus-outline-strong);
+  outline-offset: var(--ds-picker-focus-offset, 2px);
+}
+
+.composer-dictation-save:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Voice model: status dot right-aligned in label; pastels mix with popover surface (theme-consistent) */
+.composer-dictation-model-label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: nowrap;
+  cursor: default;
+}
+
+.composer-dictation-model-label-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* srgb color-mix: reliable in WebKit; tokens match popover fill for consistent pastels in light/dark */
+.composer-dictation-model-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: color-mix(
+    in srgb,
+    var(--text-muted) 50%,
+    var(--composer-config-popover-surface, var(--ds-popover-bg, var(--surface-popover))) 50%
+  );
+}
+
+.composer-dictation-model-status-dot[data-state="ready"] {
+  background: color-mix(
+    in srgb,
+    var(--status-success) 58%,
+    var(--composer-config-popover-surface, var(--ds-popover-bg, var(--surface-popover))) 42%
+  );
+}
+
+.composer-dictation-model-status-dot[data-state="error"] {
+  background: color-mix(
+    in srgb,
+    var(--status-error) 55%,
+    var(--composer-config-popover-surface, var(--ds-popover-bg, var(--surface-popover))) 45%
+  );
+}
+
+.composer-dictation-model-status-dot[data-state="warning"] {
+  background: color-mix(
+    in srgb,
+    var(--status-warning) 52%,
+    var(--composer-config-popover-surface, var(--ds-popover-bg, var(--surface-popover))) 48%
+  );
+}
+
+.composer-dictation-model-status-dot[data-state="pending"] {
+  background: color-mix(
+    in srgb,
+    var(--text-muted) 55%,
+    var(--composer-config-popover-surface, var(--ds-popover-bg, var(--surface-popover))) 45%
+  );
+  opacity: 1;
+}
+
+.composer-dictation-model-status-dot[data-state="unknown"] {
+  background: color-mix(
+    in srgb,
+    var(--text-muted) 48%,
+    var(--composer-config-popover-surface, var(--ds-popover-bg, var(--surface-popover))) 52%
+  );
+}
+
+.composer-dictation-linkbtn {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--text-quiet);
+  cursor: pointer;
+  text-decoration: none;
+  text-underline-offset: 2px;
+  transition: color var(--ds-dur-fast) var(--ds-ease-out-soft);
+}
+
+.composer-dictation-linkbtn:hover:not(:disabled) {
+  color: var(--text-accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(
+    in srgb,
+    var(--text-accent) 35%,
+    transparent
+  );
+}
+
+.composer-dictation-linkbtn:focus-visible {
+  outline: var(--ds-picker-focus-outline-strong);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.composer-dictation-linkbtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.composer-dictation-linkbtn--danger {
+  color: color-mix(in srgb, var(--caret-red) 50%, var(--text-muted) 50%);
+}
+
+.composer-dictation-linkbtn--danger:hover:not(:disabled) {
+  color: color-mix(in srgb, var(--caret-red) 70%, var(--text-muted) 30%);
+  text-decoration-color: color-mix(
+    in srgb,
+    var(--caret-red) 28%,
+    transparent
+  );
+}
+
+.composer-config-api-key-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--ds-picker-radius);
+  border: 1px solid var(--ds-picker-border);
+  background-color: color-mix(in oklch, var(--ds-picker-surface) 94%, transparent);
+  color: var(--text-stronger);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  font-family: var(--cc-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  letter-spacing: 0.01em;
+  /* Native masking comes from `type=password` on the input (see Composer). */
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease-out-soft),
+    background-color var(--ds-dur-fast) var(--ds-ease-out-soft);
+}
+
+/* Suppress "show password" / clear affordances in some UAs (Tauri: Windows, older Edge). */
+.composer-config-api-key-input::-ms-reveal,
+.composer-config-api-key-input::-ms-clear {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.composer-config-api-key-input::placeholder {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+.composer-config-api-key-input:hover:not(:disabled) {
+  border-color: var(--ds-picker-hover-border);
+}
+
+.composer-config-api-key-input:focus {
+  outline: var(--ds-picker-focus-outline-strong);
+  outline-offset: var(--ds-picker-focus-offset);
+  border-color: color-mix(in srgb, var(--caret-amber) 32%, var(--ds-picker-border));
+}
+
+.composer-config-api-key-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.composer-config-select {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 28px 6px 8px;
+  border-radius: var(--ds-picker-radius);
+  border: 1px solid var(--ds-picker-border);
+  background-color: color-mix(in oklch, var(--ds-picker-surface) 94%, transparent);
+  background-image: linear-gradient(45deg, transparent 50%, var(--ds-picker-caret) 50%),
+    linear-gradient(135deg, var(--ds-picker-caret) 50%, transparent 50%);
+  background-position: calc(100% - 10px) 50%, calc(100% - 6px) 50%;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+  color: var(--text-stronger);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  font-family: inherit;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease-out-soft),
+    background-color var(--ds-dur-fast) var(--ds-ease-out-soft);
+}
+
+.composer-config-select:hover:not(:disabled) {
+  border-color: var(--ds-picker-hover-border);
+}
+
+.composer-config-select option {
+  background-color: var(--surface-popover);
+  color: var(--text-strong);
+  font-weight: 400;
+}
+
+.composer-config-select:focus {
+  outline: var(--ds-picker-focus-outline-strong);
+  outline-offset: var(--ds-picker-focus-offset);
+  border-color: color-mix(in srgb, var(--caret-amber) 32%, var(--ds-picker-border));
+}
+
+.composer-config-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background-image: none;
+  padding-right: 8px;
+}
+
+.cc-thread-dock .composer-select-wrap .composer-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.cc-thread-dock .composer-select-wrap .composer-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .composer-config-popover {
+    animation: composer-config-in var(--ds-dur-fast) var(--ds-ease-out) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-config-popover {
+    animation: none;
+  }
+}
+
+@keyframes composer-config-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.app.reduced-transparency .composer {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .composer {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Narrow map shell: slightly larger picker hit targets (pointer + touch hybrids). */
+@media (max-width: 780px) {
+  .cc-thread-dock .composer-select-wrap {
+    min-height: 34px;
+  }
+
+  .cc-thread-dock .composer-config-trigger--send-cluster {
+    width: 34px;
+    min-width: 34px;
+  }
+}

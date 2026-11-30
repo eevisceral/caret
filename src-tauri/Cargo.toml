@@ -1,0 +1,49 @@
+[package]
+name = "caret"
+version = "0.1.0"
+description = "Caret — macOS Tauri app for orchestrating Cursor CLI agents"
+authors = ["you"]
+edition = "2021"
+# Capitalized binary so macOS Dock / `tauri dev` show "Caret" (not the crate name "caret").
+default-run = "Caret"
+autobins = false
+
+[[bin]]
+name = "Caret"
+path = "src/main.rs"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "caret_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset", "macos-private-api", "image-png"] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "process", "rt", "sync", "time"] }
+uuid = { version = "1", features = ["v4"] }
+tauri-plugin-dialog = "2"
+git2 = "0.20.3"
+ignore = "0.4"
+portable-pty = "0.8"
+# `download-binaries` fetches a matching ONNX Runtime at build time; CPU EP (CoreML optional on macOS).
+ort = { version = "2.0.0-rc.12", default-features = false, features = ["std", "ndarray", "download-binaries", "tls-rustls"] }
+ndarray = { version = "0.17", features = ["std"] }
+cpal = "0.15"
+thiserror = "1"
+crossbeam-channel = "0.5"
+regex = "1"
+parking_lot = "0.12"
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"

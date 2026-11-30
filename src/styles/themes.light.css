@@ -1,0 +1,117 @@
+/* Light — warm “bisque chart paper”: hue ~82 (yellow-beige stone), low chroma; frames cool violet-gray map sprites */
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --text-primary: oklch(24% 0.02 82);
+  --text-strong: oklch(15% 0.022 82);
+  --text-emphasis: oklch(26% 0.018 82 / 0.92);
+  --text-stronger: oklch(28% 0.016 82 / 0.88);
+  --text-quiet: oklch(33% 0.014 82 / 0.82);
+  --text-muted: oklch(39% 0.012 82 / 0.78);
+  --text-subtle: oklch(45% 0.01 82 / 0.68);
+  --text-faint: oklch(50% 0.009 82 / 0.55);
+  --text-fainter: oklch(54% 0.008 82 / 0.48);
+  --text-dim: oklch(58% 0.007 82 / 0.38);
+
+  /* Chrome: slightly creamier chroma on large fields; complements monochrome sprite midtones */
+  --surface-sidebar: oklch(97.2% 0.008 82 / 0.78);
+  --surface-sidebar-opaque: oklch(97.2% 0.008 82);
+  --surface-topbar: oklch(98.4% 0.006 82 / 0.82);
+  --surface-right-panel: oklch(97% 0.008 82 / 0.75);
+  --surface-composer: oklch(98.2% 0.006 82 / 0.82);
+  --surface-messages: oklch(96.2% 0.01 82 / 0.84);
+  --surface-card: oklch(99% 0.005 82 / 0.78);
+  --surface-card-strong: oklch(99.9% 0.004 82 / 0.94);
+  --surface-card-muted: oklch(98.2% 0.007 82 / 0.76);
+  --surface-item: oklch(99.2% 0.005 82 / 0.68);
+  --surface-control: oklch(28% 0.022 82 / 0.08);
+  --surface-control-hover: oklch(28% 0.022 82 / 0.12);
+  --surface-control-disabled: oklch(28% 0.022 82 / 0.05);
+  --surface-hover: oklch(28% 0.022 82 / 0.06);
+  --surface-active: color-mix(in oklch, oklch(40% 0.028 82) 10%, oklch(98% 0.006 82));
+  --surface-approval: oklch(98% 0.007 82 / 0.88);
+  --surface-debug: oklch(97% 0.008 82 / 0.86);
+  --surface-command: oklch(97.5% 0.008 82 / 0.9);
+  --surface-diff-card: oklch(96% 0.01 82 / 0.92);
+  --surface-bubble: oklch(99.4% 0.005 82 / 0.92);
+  --surface-bubble-user: color-mix(in oklch, var(--caret-amber) 16%, white);
+  --surface-context-core: oklch(99.4% 0.005 82 / 0.86);
+  --surface-popover: oklch(100% 0.004 82 / 0.92);
+
+  --surface-review: oklch(90% 0.025 25 / 0.38);
+  --border-review: oklch(52% 0.06 25 / 0.45);
+  --surface-review-active: oklch(88% 0.03 25 / 0.44);
+  --text-review-active: oklch(28% 0.06 25);
+  --surface-review-done: oklch(91% 0.022 145 / 0.38);
+  --text-review-done: oklch(30% 0.04 145);
+
+  --border-subtle: oklch(30% 0.02 82 / 0.1);
+  --border-muted: oklch(30% 0.02 82 / 0.07);
+  --border-strong: oklch(30% 0.02 82 / 0.16);
+  --border-stronger: oklch(30% 0.02 82 / 0.22);
+  --border-quiet: oklch(30% 0.02 82 / 0.26);
+  --border-accent: color-mix(in oklch, var(--caret-amber) 38%, var(--border-strong));
+  --border-accent-soft: color-mix(in oklch, var(--caret-amber) 18%, transparent);
+  --text-accent: color-mix(in oklch, var(--caret-amber-dim) 48%, var(--text-primary));
+  --message-link-color: oklch(38% 0.045 82);
+  --shadow-accent: color-mix(in oklch, var(--caret-amber) 12%, transparent);
+
+  --status-success: oklch(44% 0.06 150);
+  --status-warning: oklch(50% 0.08 75);
+  --status-error: oklch(48% 0.1 25);
+  --status-unknown: oklch(32% 0.02 82 / 0.25);
+
+  --select-caret: oklch(30% 0.022 82 / 0.45);
+
+  --thread-status-processing: oklch(66% 0.05 70);
+  --thread-status-reviewing: oklch(62% 0.045 95);
+  --thread-status-unread: oklch(60% 0.042 100);
+  --thread-status-ready: oklch(64% 0.04 120);
+
+  --text-danger: color-mix(in oklch, var(--status-error) 78%, var(--text-primary));
+  --surface-1: oklch(98% 0.006 82);
+  --surface-raised: oklch(99% 0.005 82);
+  --surface-muted: color-mix(in oklch, var(--surface-card) 78%, var(--border-subtle));
+  --surface-secondary: var(--surface-item);
+  --surface-quiet: color-mix(in oklch, var(--surface-messages) 88%, var(--border-subtle));
+  --cm-border-default: var(--border-muted);
+  --cm-surface-panel: var(--surface-card);
+  --ring-focus: color-mix(in oklch, var(--border-accent) 24%, transparent);
+
+  --ds-modal-backdrop: color-mix(in oklch, oklch(12% 0.016 82) 52%, transparent);
+}
+
+:root[data-theme="light"] .app.reduced-transparency {
+  --surface-sidebar: oklch(97% 0.008 82 / 0.98);
+  --surface-sidebar-opaque: oklch(97% 0.008 82);
+  --surface-topbar: oklch(98% 0.006 82 / 0.98);
+  --surface-right-panel: oklch(97% 0.008 82 / 0.98);
+  --surface-composer: oklch(98% 0.006 82 / 0.98);
+  --surface-messages: oklch(96.2% 0.01 82 / 0.98);
+  --surface-card: oklch(99.5% 0.004 82 / 0.97);
+  --surface-card-strong: oklch(100% 0.003 82 / 0.99);
+  --surface-card-muted: oklch(99% 0.006 82 / 0.96);
+  --surface-item: oklch(99% 0.005 82 / 0.96);
+  --surface-control: oklch(28% 0.022 82 / 0.12);
+  --surface-control-hover: oklch(28% 0.022 82 / 0.18);
+  --surface-control-disabled: oklch(28% 0.022 82 / 0.08);
+  --surface-hover: oklch(28% 0.022 82 / 0.1);
+  --surface-active: color-mix(in oklch, oklch(40% 0.028 82) 12%, oklch(98% 0.006 82));
+  --surface-approval: oklch(98.2% 0.006 82 / 0.98);
+  --surface-debug: oklch(97.2% 0.008 82 / 0.98);
+  --surface-command: oklch(98% 0.007 82 / 0.98);
+  --surface-diff-card: oklch(97% 0.008 82 / 0.98);
+  --surface-bubble: oklch(100% 0.004 82 / 0.98);
+  --surface-bubble-user: color-mix(in oklch, var(--caret-amber) 20%, white);
+  --surface-context-core: oklch(100% 0.004 82 / 0.98);
+  --surface-popover: oklch(100% 0.003 82 / 0.995);
+}
+
+:root[data-theme="light"] .app.is-windows:not(.reduced-transparency) {
+  --surface-sidebar: oklch(97.2% 0.008 82 / 0.28);
+  --surface-right-panel: oklch(97% 0.008 82 / 0.28);
+  --surface-topbar: oklch(98.4% 0.006 82 / 0.28);
+  --surface-messages: oklch(96.2% 0.01 82 / 0.86);
+  --surface-composer: oklch(98.2% 0.006 82 / 0.84);
+}

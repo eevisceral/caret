@@ -1,0 +1,23 @@
+/* Caret brand primitives — see docs/brand-kit.md */
+/* Neutrals are warm ink/stone (no blue push) so unthemed fallbacks match map-first monochrome chrome. */
+:root {
+  --caret-void: #0e0d0b;
+  --caret-navy: #131211;
+  --caret-charcoal: #1e1c1a;
+  --caret-steel: #3d3b38;
+  --caret-muted: #605e5a;
+  --caret-ghost: #96938e;
+  --caret-cream: #ebe7e0;
+  --caret-white: #f4f0e8;
+  --caret-amber: #c9a43e;
+  --caret-amber-hover: #d6b24e;
+  --caret-amber-dim: #8c7428;
+  /* Muted slate (not pool cyan) for fallbacks; themes override --message-link-color */
+  --caret-cyan: #5a6a6c;
+  --caret-red: #b84848;
+
+  --font-display: "DM Serif Display", Georgia, "Times New Roman", serif;
+  --font-body: "Epilogue", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+  --font-sans: var(--font-body);
+}

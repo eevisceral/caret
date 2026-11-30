@@ -1,0 +1,225 @@
+.diff-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px 12px 16px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.diff-viewer-item {
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-diff-card);
+  padding: 10px 12px;
+}
+
+.diff-viewer-item.active {
+  border-color: var(--border-accent);
+  box-shadow: 0 0 0 1px var(--border-accent-soft);
+}
+
+.diff-viewer-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.diff-viewer-status {
+  font-weight: 700;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-stronger);
+  color: var(--text-stronger);
+}
+
+.diff-viewer-path {
+  color: var(--text-emphasis);
+  word-break: break-word;
+}
+
+.diff-viewer-output pre {
+  margin: 0;
+}
+
+.diff-viewer-output {
+  background: var(--surface-command);
+  border-radius: 8px;
+  padding: 8px;
+  font-size: 11px;
+  color: var(--text-quiet);
+  font-family: "SFMono-Regular", "Menlo", "Monaco", monospace;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.diff-line {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: start;
+  gap: 12px;
+  padding: 2px 6px 2px 4px;
+  border-radius: 0;
+  white-space: pre-wrap;
+}
+
+.diff-gutter {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  color: var(--text-fainter);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-line-number {
+  min-width: 0;
+}
+
+.diff-line-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.diff-line-hunk {
+  background: var(--surface-card-muted);
+  color: var(--text-subtle);
+}
+
+.diff-line-hunk .diff-gutter {
+  color: var(--text-dim);
+}
+
+.diff-line-add {
+  background: color-mix(in srgb, var(--status-success) 20%, transparent);
+}
+
+.diff-line-del {
+  background: color-mix(in srgb, var(--status-error) 20%, transparent);
+}
+
+.diff-line-meta {
+  color: var(--text-faint);
+}
+
+html[data-theme="light"] .diff-line-content .token.comment,
+html[data-theme="light"] .diff-line-content .token.prolog,
+html[data-theme="light"] .diff-line-content .token.doctype,
+html[data-theme="light"] .diff-line-content .token.cdata {
+  color: oklch(45% 0.012 82);
+}
+
+html[data-theme="light"] .diff-line-content .token.punctuation {
+  color: oklch(36% 0.014 82);
+}
+
+html[data-theme="light"] .diff-line-content .token.property,
+html[data-theme="light"] .diff-line-content .token.tag,
+html[data-theme="light"] .diff-line-content .token.constant,
+html[data-theme="light"] .diff-line-content .token.symbol,
+html[data-theme="light"] .diff-line-content .token.deleted {
+  color: oklch(32% 0.045 25);
+}
+
+html[data-theme="light"] .diff-line-content .token.boolean,
+html[data-theme="light"] .diff-line-content .token.number {
+  color: oklch(30% 0.032 82);
+}
+
+html[data-theme="light"] .diff-line-content .token.selector,
+html[data-theme="light"] .diff-line-content .token.attr-name,
+html[data-theme="light"] .diff-line-content .token.string,
+html[data-theme="light"] .diff-line-content .token.char,
+html[data-theme="light"] .diff-line-content .token.builtin,
+html[data-theme="light"] .diff-line-content .token.inserted {
+  color: oklch(28% 0.022 82);
+}
+
+html[data-theme="light"] .diff-line-content .token.operator,
+html[data-theme="light"] .diff-line-content .token.entity,
+html[data-theme="light"] .diff-line-content .token.url,
+html[data-theme="light"] .diff-line-content .token.variable {
+  color: oklch(38% 0.014 82);
+}
+
+html[data-theme="light"] .diff-line-content .token.atrule,
+html[data-theme="light"] .diff-line-content .token.attr-value,
+html[data-theme="light"] .diff-line-content .token.keyword {
+  color: oklch(24% 0.024 82);
+}
+
+html[data-theme="light"] .diff-line-content .token.function,
+html[data-theme="light"] .diff-line-content .token.class-name {
+  color: oklch(30% 0.028 82);
+}
+
+html[data-theme="dark"] .diff-line-content .token.comment,
+html[data-theme="dark"] .diff-line-content .token.prolog,
+html[data-theme="dark"] .diff-line-content .token.doctype,
+html[data-theme="dark"] .diff-line-content .token.cdata {
+  color: oklch(58% 0.012 82);
+}
+
+html[data-theme="dark"] .diff-line-content .token.punctuation {
+  color: oklch(72% 0.012 82);
+}
+
+html[data-theme="dark"] .diff-line-content .token.property,
+html[data-theme="dark"] .diff-line-content .token.tag,
+html[data-theme="dark"] .diff-line-content .token.constant,
+html[data-theme="dark"] .diff-line-content .token.symbol,
+html[data-theme="dark"] .diff-line-content .token.deleted {
+  color: oklch(78% 0.06 25);
+}
+
+html[data-theme="dark"] .diff-line-content .token.boolean,
+html[data-theme="dark"] .diff-line-content .token.number {
+  color: oklch(80% 0.028 82);
+}
+
+html[data-theme="dark"] .diff-line-content .token.selector,
+html[data-theme="dark"] .diff-line-content .token.attr-name,
+html[data-theme="dark"] .diff-line-content .token.string,
+html[data-theme="dark"] .diff-line-content .token.char,
+html[data-theme="dark"] .diff-line-content .token.builtin,
+html[data-theme="dark"] .diff-line-content .token.inserted {
+  color: oklch(84% 0.02 82);
+}
+
+html[data-theme="dark"] .diff-line-content .token.operator,
+html[data-theme="dark"] .diff-line-content .token.entity,
+html[data-theme="dark"] .diff-line-content .token.url,
+html[data-theme="dark"] .diff-line-content .token.variable {
+  color: oklch(78% 0.012 82);
+}
+
+html[data-theme="dark"] .diff-line-content .token.atrule,
+html[data-theme="dark"] .diff-line-content .token.attr-value,
+html[data-theme="dark"] .diff-line-content .token.keyword {
+  color: oklch(86% 0.018 82);
+}
+
+html[data-theme="dark"] .diff-line-content .token.function,
+html[data-theme="dark"] .diff-line-content .token.class-name {
+  color: oklch(82% 0.02 82);
+}
+
+.diff-viewer-placeholder,
+.diff-viewer-empty {
+  color: var(--text-subtle);
+  font-size: 12px;
+  padding: 8px 0;
+}
+
+.diff-viewer-loading {
+  color: var(--text-faint);
+  font-size: 11px;
+  padding: 6px 0;
+}

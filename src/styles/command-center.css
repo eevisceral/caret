@@ -1,0 +1,5021 @@
+/* Command center — map deck: warm stone chrome (~82) around cool gray-violet tile art; brand accent only where it signals */
+
+:root {
+  --cc-font-mono: var(--font-mono);
+  /* Aligns with --ds-radius-squircle; map + rails share one “squircle” scale */
+  --cc-panel-squircle-r: var(--ds-radius-squircle, 1.25rem);
+}
+
+.cc-deck {
+  /* Semantic surfaces follow app `data-theme`; Caret tokens are fallbacks only. */
+  --cc-bg-deck: var(--surface-messages, var(--caret-void));
+  --cc-surface-unit: var(--surface-card-strong, var(--caret-charcoal));
+  --cc-border-unit: var(--border-subtle, var(--caret-steel));
+  --cc-accent-amber: var(--caret-amber);
+  /* Map void anchor: warm stone (~82), low chroma; recedes behind cool gray-violet tile art */
+  --cc-map-void-tint: oklch(0.26 0.011 82);
+  /* Secondary “signal” (progress / selection): neutral steel + label — no hue pop */
+  --cc-accent-cyan: color-mix(
+    in oklch,
+    var(--cc-border-unit) 58%,
+    var(--cc-text-label) 42%
+  );
+  --cc-map-film: color-mix(in oklch, var(--cc-bg-deck) 88%, var(--cc-map-void-tint) 12%);
+  /* 4/6/8/12px rhythm for map stage nodes + zones */
+  --cc-map-rhythm-xs: 4px;
+  --cc-map-rhythm-sm: 6px;
+  --cc-map-rhythm-md: 8px;
+  --cc-map-rhythm-lg: 12px;
+  /* Workspace zone hatch: tiled SVG, blend-tuned per theme on .cc-zone */
+  --cc-zone-hatch-tile: 104px;
+  --cc-zone-hatch-blend: soft-light;
+  --cc-accent-red: var(--caret-red);
+  --cc-accent-fog: var(--caret-muted);
+  /* READY chip / idle thread (muted; theme blocks refine) */
+  --cc-accent-ready: oklch(68% 0.035 105);
+  --cc-text-data: var(--text-primary, var(--caret-cream));
+  --cc-text-label: var(--text-muted, var(--caret-ghost));
+  --cc-font-display: "Barlow Condensed", "Arial Narrow", "Helvetica Condensed", system-ui,
+    sans-serif;
+  --cc-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
+  --cc-font-body: "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+  /* Legacy token: island + thread dock; map bottom is mostly safe-area now. */
+  --cc-command-bar-stack: clamp(52px, 10.5cqh, 120px);
+  --cc-map-footer-occupy: env(safe-area-inset-bottom, 0px);
+  /* Log bottom sheet / rail: clear thread dock + safe area (no bottom command bar). */
+  --cc-above-command: clamp(56px, 14cqh, 100px);
+  --cc-flow-chrome-bottom: calc(var(--cc-above-command) + env(safe-area-inset-bottom, 0px) + 8px);
+  /* Map-stage: top island is an overlay. Minimap `right` uses --cc-minimap-right only when needed (narrow bottom-sheet layout sets it in a media query). */
+  --cc-map-flow-chrome-bottom: 0px;
+  --cc-event-log-gutter: min(300px, 22vw);
+  --cc-minimap-right: 0px;
+  /* Left Changes rail; overridden inline when a persisted width is set. */
+  --cc-tree-gutter: min(375px, 22vw);
+  /* For color-mix() in Changes git chrome (asides use transparent + inherit this from .cc-deck). */
+  --cc-rail-surface: var(--cc-bg-deck);
+
+  container-name: cc-deck;
+  container-type: size;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  /* Occupy the full .content--command-map slot; children (.cc-deck-split) then fill height. */
+  height: 100%;
+  max-height: 100%;
+  width: 100%;
+  background: var(--cc-bg-deck);
+  color: var(--cc-text-data);
+  font-family: var(--cc-font-body);
+}
+
+/* Dark: nudge map film slightly toward stone so the stage matches theme grain. */
+html[data-theme="dark"] .cc-deck {
+  --cc-bg-deck: color-mix(
+    in oklch,
+    var(--surface-messages, var(--caret-void)) 88%,
+    oklch(0.28 0.012 82)
+  );
+}
+
+/* Light: paper void; hatch stays subtle on monochrome panels. */
+html[data-theme="light"] .cc-deck {
+  --cc-map-void-tint: oklch(0.978 0.009 82);
+  /* Dark-on-light hatch: multiply keeps weight low without washing text */
+  --cc-zone-hatch-blend: multiply;
+  --cc-accent-cyan: color-mix(
+    in oklch,
+    var(--cc-border-unit) 62%,
+    var(--cc-text-label) 38%
+  );
+  --cc-accent-ready: oklch(38% 0.04 105);
+}
+
+/* Zone base fill: slightly more card in light so hatch reads as texture, not as body copy noise. */
+html[data-theme="light"] .cc-deck .cc-zone {
+  --cc-zone-fill: color-mix(in oklch, var(--cc-surface-unit) 91%, var(--cc-map-film));
+}
+
+/* Dark: nudge fill toward film so soft-light hatch stays legible behind uppercase titles. */
+html[data-theme="dark"] .cc-deck .cc-zone {
+  --cc-zone-fill: color-mix(in oklch, var(--cc-surface-unit) 83%, var(--cc-map-film));
+}
+
+/* No footer: don’t reserve a tall strip — log rail should use the full column. */
+.cc-deck[data-cc-command-bar="hidden"] {
+  --cc-flow-chrome-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Map stage: bottom safe area when thread dock is closed (composer strip open under map = no extra padding here). */
+.cc-deck[data-cc-thread-dock="closed"] .cc-map-stage {
+  padding-bottom: var(--cc-map-footer-occupy);
+}
+
+/* Map column + side rails: one row, full height of .cc-deck (no extra vertical margins on rails). */
+.cc-deck-split {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  /* Unifies the split strip with the deck (Changes/Log asides are transparent on top of this). */
+  background: var(--cc-bg-deck);
+}
+
+.cc-deck-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.cc-map-stage {
+  position: relative;
+  flex: 1;
+  min-height: min(360px, 55cqh);
+  min-width: 0;
+  /* Bottom padding strip (when present) should match the map void, not show a gap seam. */
+  background: var(--cc-map-film);
+  /* Subtle stage edge: defines the “field” without glass stacks */
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--cc-border-unit) 28%, transparent);
+}
+
+/* Pirate sea: explicit data attr (not :has()) so older WebViews still drop the stage inset + map-film rim. */
+.cc-map-stage[data-cc-map-sea="pirates"] {
+  box-shadow: none;
+  /* Kenney seafloor GID18/19 baseline — must match `PIRATE_SEA_FLOOR_RGB` in pirateSeaPalette.ts.
+     Sea texture is painted on `PirateSeaLayer` (pane÷zoom) so it always fills the viewport. */
+  --pirate-sea-floor-base: rgb(142, 139, 183);
+  background: var(--pirate-sea-floor-base);
+}
+
+/* Centered copy when there are zero workspaces (common in web preview; also first desktop launch). */
+.cc-map-empty-hint {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px;
+}
+
+.cc-map-empty-hint__card {
+  box-sizing: border-box;
+  width: min(36rem, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  padding: 16px 18px;
+  border: 1px solid var(--ds-popover-border);
+  border-radius: 12px;
+  background: var(--ds-popover-bg);
+  box-shadow: var(--ds-popover-shadow);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.45;
+  pointer-events: auto;
+}
+
+.cc-map-empty-hint__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--ds-text-strong, var(--text-primary));
+}
+
+.cc-map-empty-hint__body {
+  margin: 0;
+}
+
+.cc-map-empty-hint__note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.cc-map-empty-hint__card .cc-kbd {
+  margin-left: 0;
+  color: var(--text-primary);
+  border-color: color-mix(in oklch, var(--text-primary) 40%, transparent);
+  background: color-mix(in oklch, var(--text-primary) 10%, transparent);
+}
+
+body:has(.cc-map-onboarding-root) .cc-map-empty-hint {
+  visibility: hidden;
+}
+
+/* Git / working tree: lives in the left Changes rail (not a map overlay). */
+/* Empty state: same structure as Log rail (`.cc-event-log__empty-li` + `.cc-event-log__empty`). */
+.cc-tree-panel__body:has(> .cc-tree-panel__empty-slot) {
+  /* Match rail; no inner tint (avoids a second “frame” at the map edge). */
+  background: transparent;
+  box-sizing: border-box;
+}
+
+/* Flex slot fills the tab panel and centers the hint (mirrors `.cc-event-log__empty-li`). */
+.cc-tree-panel__empty-slot {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Working tree: one scannable list (paths + +/−); no inline patch body */
+.cc-tree-panel .diff-counts-inline {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  margin-left: 4px;
+}
+
+/* Scroll regions: keep last rows visible above chrome / safe area; fill .diff-panel below toolbars. */
+.cc-tree-panel .diff-list,
+.cc-tree-panel .diff-tree,
+.cc-tree-panel .git-log-list {
+  margin-top: 0;
+  padding-bottom: max(16px, calc(8px + env(safe-area-inset-bottom, 0px)));
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* Composer must stay visible: do not min-height the messages column (it pushed input below max-height). */
+.cc-thread-dock {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  max-height: min(48vh, 520px);
+  min-height: 0;
+  position: relative;
+  z-index: 25;
+  border-top: 1px solid color-mix(in oklch, var(--cc-border-unit) 55%, transparent);
+  background: var(--cc-bg-deck);
+  border-radius: var(--cc-panel-squircle-r) var(--cc-panel-squircle-r) 0 0;
+  /* Composer settings popover opens upward; overflow hidden clipped it entirely. */
+  overflow: visible;
+}
+
+.cc-thread-messages {
+  /* `auto` basis: the dock is content-sized, so a 0 basis collapsed the transcript to nothing. */
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-top-left-radius: var(--cc-panel-squircle-r);
+  border-top-right-radius: var(--cc-panel-squircle-r);
+  border-bottom: 1px solid color-mix(in oklch, var(--cc-border-unit) 50%, transparent);
+}
+
+.cc-thread-dock .messages-full {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 16px 6px;
+  background: transparent;
+}
+
+/* Top-center island: overlaid on the map column (not a separate header band). */
+.cc-deck-island {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  /* Above map canvas chrome; popovers must not clip (overflow visible). */
+  z-index: 20;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(calc(100% - 24px), 920px);
+  /* With width: max-content, short toolbar-only states used to narrow and widen the strip. */
+  min-width: min(280px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  border-radius: var(--cc-panel-squircle-r);
+  background: color-mix(in oklch, var(--surface-card-strong) 94%, var(--cc-map-void-tint) 6%);
+  border: 1px solid color-mix(in oklch, var(--ds-border-subtle, var(--cc-border-unit)) 88%, var(--cc-accent-amber) 3%);
+  box-shadow: 0 1px 0 color-mix(in oklch, var(--cc-border-unit) 22%, transparent);
+  backdrop-filter: blur(12px) saturate(1.06);
+  -webkit-backdrop-filter: blur(12px) saturate(1.06);
+  pointer-events: auto;
+  overflow: visible;
+}
+
+.app.reduced-transparency .cc-deck-island {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: color-mix(in oklch, var(--surface-card-strong) 98%, var(--cc-map-void-tint) 2%);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .cc-deck-island {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: color-mix(in oklch, var(--surface-card-strong) 98%, var(--cc-map-void-tint) 2%);
+  }
+}
+
+.cc-deck-island__strip {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: visible;
+  border-radius: var(--cc-panel-squircle-r);
+}
+
+/* Main controls + selected-thread bar share one horizontal band */
+.cc-deck-island__strip--with-command {
+  flex-direction: row;
+  flex-wrap: wrap;
+  /* Top-align so multi-line readout (name + status + diff) doesn’t vertically
+     center the loading / toolbar row against the command bar. */
+  align-items: flex-start;
+  column-gap: var(--cc-map-rhythm-md, 10px);
+  row-gap: var(--cc-map-rhythm-xs, 4px);
+}
+
+.cc-deck-island__strip--with-command .cc-deck-island__lane {
+  flex: 1 1 auto;
+  min-width: min(100%, 200px);
+  border-bottom: none;
+}
+
+.cc-deck-island__strip--with-command > .cc-command-bar {
+  flex: 0 1 auto;
+  /* Let the bar grow to a single-line readout (name + status) beside actions; lane still flexes. */
+  min-width: min(100%, max-content);
+  margin: 0;
+  padding-inline-start: var(--cc-map-rhythm-md, 8px);
+  border-inline-start: 1px solid
+    var(--ds-border-subtle, color-mix(in oklch, var(--cc-border-unit) 52%, transparent));
+  align-self: flex-start;
+  justify-content: flex-start;
+}
+
+.cc-deck-island__lane {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--ds-panel-gap, 8px);
+  min-width: 0;
+  /* Steady height when activity toggles (loading / idle / empty). */
+  min-height: calc(var(--ds-panel-gap, 8px) * 2 + 1.2em);
+  padding: var(--ds-panel-gap, 8px) calc(var(--ds-panel-gap, 8px) + 2px);
+  overflow: visible;
+}
+
+/* Beside the agent readout, top-align so loading / “Pick an agent” lines up with the command bar text. */
+.cc-deck-island__strip--with-command .cc-deck-island__lane {
+  align-items: flex-start;
+}
+
+.cc-deck-island__activity {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+/* Keep the flex slot out of the layout when empty; lane min-height + island min-width
+   (below) still prevent the chrome strip from jumping when a thread list is loading. */
+.cc-deck-island__activity:empty {
+  display: none;
+}
+
+/* Map HUD lane: one quiet text column — don’t let “Pick an agent” / loading swing island width. */
+.cc-deck-island__activity:has(.cc-island-idle) {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: min(20ch, 50vw);
+}
+
+/* Selected agent thread on map — same DNA as .cc-unit__status: unit glyph + tactical readout. */
+.cc-deck-island__thread-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-map-rhythm-sm);
+  flex: 0 0 auto;
+  min-width: 0;
+  border-radius: var(--cc-map-rhythm-xs);
+}
+
+.cc-deck-island__thread-status__label {
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--cc-text-label);
+}
+
+.cc-deck-island__thread-status__glyph {
+  display: block;
+  flex-shrink: 0;
+  color: color-mix(in oklch, var(--cc-accent-amber) 55%, var(--cc-text-label));
+}
+
+.cc-deck-island__thread-status--unread .cc-deck-island__thread-status__glyph {
+  color: color-mix(in oklch, var(--cc-accent-amber) 65%, var(--cc-text-label));
+}
+
+.cc-deck-island__thread-status--review .cc-deck-island__thread-status__glyph {
+  color: color-mix(in oklch, var(--cc-accent-amber) 32%, var(--cc-text-label));
+}
+
+.cc-deck-island__thread-status--error .cc-deck-island__thread-status__glyph,
+.cc-deck-island__thread-status--error .cc-deck-island__thread-status__label {
+  color: color-mix(in oklch, var(--cc-accent-red) 72%, var(--cc-text-label));
+}
+
+.cc-deck-island__thread-status--stale .cc-deck-island__thread-status__glyph,
+.cc-deck-island__thread-status--stale .cc-deck-island__thread-status__label {
+  color: color-mix(in oklch, var(--cc-accent-fog) 58%, var(--cc-text-label));
+  opacity: 0.92;
+}
+
+.cc-deck-island__thread-status--alert {
+  animation: cc-alert-blink 0.55s steps(2, end) infinite;
+}
+
+.cc-deck-island__thread-status--busy .cc-deck-island__thread-status__glyph {
+  color: color-mix(in oklch, var(--cc-accent-amber) 58%, var(--cc-border-unit));
+}
+
+.cc-deck-island__thread-status--idle .cc-deck-island__thread-status__glyph,
+.cc-deck-island__thread-status--idle .cc-deck-island__thread-status__label {
+  color: color-mix(in oklch, var(--cc-accent-ready) 74%, var(--cc-text-label));
+}
+
+.cc-deck-island__thread-status--fogged {
+  filter: grayscale(0.75) opacity(0.65);
+}
+
+.cc-deck-island__lane:not(:has(.cc-deck-island__activity:not(:empty))) .cc-deck-island__actions {
+  margin-left: auto;
+}
+
+.cc-deck-island__actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: var(--ds-panel-gap, 8px);
+  overflow: visible;
+}
+
+.cc-deck-island__action-strip {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  flex: 0 1 auto;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  padding: 2px;
+  background: color-mix(in oklch, var(--surface-card-strong) 92%, var(--cc-map-void-tint));
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 80%, var(--cc-accent-amber) 4%);
+  border-radius: 6px;
+}
+
+.cc-deck-island__action-strip button {
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding: 7px 12px;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  color: var(--cc-text-label);
+  cursor: pointer;
+}
+
+.cc-deck-island__action-strip button + button {
+  box-shadow: -1px 0 0 color-mix(in oklch, var(--cc-border-unit) 80%, transparent);
+}
+
+.cc-deck-island__action-strip button:hover {
+  color: var(--cc-accent-amber);
+  background: color-mix(in oklch, var(--cc-accent-amber) 6%, transparent);
+}
+
+.cc-deck-island__action-strip button:focus-visible {
+  outline: 2px solid var(--cc-accent-amber);
+  outline-offset: 2px;
+  z-index: 1;
+}
+
+.cc-deck-island__action-strip button.is-active {
+  color: var(--cc-accent-amber);
+  background: color-mix(in oklch, var(--cc-accent-amber) 11%, transparent);
+}
+
+/* Latest log line (same derivation as event log rail) */
+.cc-island-log {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--ds-panel-gap, 8px);
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 0;
+  transition: background var(--ds-dur-fast) var(--ds-ease-out);
+}
+
+.cc-deck-island__activity
+  > :is(.cc-deck-island__thread-status, .cc-island-log, .cc-island-idle) {
+  padding: calc(var(--cc-map-rhythm-xs) / 2) var(--cc-map-rhythm-sm) calc(var(--cc-map-rhythm-xs) / 2) 0;
+}
+
+.cc-island-log:hover {
+  background: color-mix(in oklch, var(--cc-text-label) 7%, transparent);
+}
+
+.cc-island-log:active {
+  background: color-mix(in oklch, var(--cc-text-label) 11%, transparent);
+}
+
+.cc-island-log:focus-visible {
+  outline: 2px solid var(--cc-accent-amber);
+  outline-offset: 1px;
+  z-index: 1;
+}
+
+.cc-island-log__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: color-mix(in oklch, var(--cc-text-label) 38%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--cc-border-unit) 55%, transparent);
+  transform: scale(1);
+  opacity: 1;
+  transition:
+    opacity var(--ds-dur-normal) var(--ds-ease-out),
+    transform var(--ds-dur-normal) var(--ds-ease-out);
+}
+
+/* Muted “signal” — brand-tinted neutral, not a bright status LED */
+.cc-island-log__dot--info {
+  background: color-mix(in oklch, var(--cc-accent-amber) 22%, var(--cc-border-unit));
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--cc-border-unit) 62%, transparent);
+}
+
+.cc-island-log__dot--success {
+  background: color-mix(in oklch, var(--status-success) 72%, var(--cc-border-unit));
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--status-success) 28%, transparent);
+}
+
+.cc-island-log__dot--warn {
+  background: color-mix(in oklch, var(--cc-accent-amber) 72%, var(--cc-border-unit));
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 30%, transparent);
+}
+
+.cc-island-log__dot--error {
+  background: color-mix(in oklch, var(--cc-accent-red) 58%, var(--cc-border-unit));
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--cc-accent-red) 26%, transparent);
+}
+
+.cc-island-log__dot--pulse {
+  animation: cc-island-log-dot-pulse 1.15s var(--ds-ease-out) infinite;
+}
+
+@keyframes cc-island-log-dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1.2);
+  }
+}
+
+.cc-island-log__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--cc-font-body);
+  font-size: clamp(11px, calc(0.2cqw + 10px), 12px);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  color: var(--cc-text-data);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Agent kicker — display caps */
+.cc-island-log__thread {
+  flex: 0 1 auto;
+  max-width: min(12ch, 30%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--cc-font-display);
+  font-size: clamp(8px, calc(0.14cqw + 7px), 9px);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in oklch, var(--cc-text-label) 82%, var(--cc-accent-amber));
+  text-align: right;
+}
+
+/* Idle — same lane rhythm as log; amber discipline matches zone / island signal dots */
+.cc-island-idle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--ds-panel-gap, 8px);
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: color-mix(in oklch, var(--cc-text-label) 88%, var(--cc-accent-amber) 12%);
+}
+
+.cc-island-idle__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--cc-font-body);
+  font-size: clamp(11px, calc(0.2cqw + 10px), 12px);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+  color: color-mix(in oklch, var(--cc-text-label) 82%, var(--cc-accent-amber) 8%);
+}
+
+/* Subtle “working” hint — same tactical band as thread status, no pulse. */
+.cc-island-idle--loading {
+  flex: 0 1 auto;
+  gap: 6px;
+}
+
+.cc-island-idle-loader {
+  flex: 0 1 auto;
+  gap: 6px;
+  color: color-mix(in oklch, var(--cc-text-label) 84%, var(--cc-accent-amber) 10%);
+}
+
+.cc-island-idle-loader .caret-dot-loader__label {
+  font-family: var(--cc-font-mono);
+  font-size: clamp(9px, calc(0.16cqw + 8.5px), 10px);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: color-mix(in oklch, var(--cc-text-label) 72%, var(--cc-accent-amber) 6%);
+}
+
+.cc-island-idle__dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: color-mix(in oklch, var(--cc-text-label) 40%, var(--cc-border-unit));
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--cc-border-unit) 55%, transparent);
+  opacity: 0.85;
+}
+
+.cc-island-idle__text--loading {
+  flex: 0 1 auto;
+  font-family: var(--cc-font-mono);
+  font-size: clamp(9px, calc(0.16cqw + 8.5px), 10px);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: color-mix(in oklch, var(--cc-text-label) 72%, var(--cc-accent-amber) 6%);
+}
+
+.cc-font-display {
+  font-family: var(--cc-font-display);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  font-weight: 600;
+  font-size: clamp(10px, calc(0.22cqw + 9px), 11px);
+}
+
+.cc-font-mono {
+  font-family: var(--cc-font-mono);
+  font-size: clamp(10px, calc(0.18cqw + 9px), 11px);
+  letter-spacing: 0.02em;
+}
+
+.cc-font-body {
+  font-family: var(--cc-font-body);
+  font-size: clamp(10px, calc(0.2cqw + 9px), 12px);
+  line-height: 1.35;
+}
+
+.cc-flow-wrap {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+  /* Double-clicking the sea/nodes should not select text or native “selection” highlights. */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* One global sea: remove the default “film” fill so water shows between nodes. */
+.cc-flow-wrap[data-cc-map-sea="pirates"] {
+  /* Fills any subpixel slack under the RF stack (inherits --pirate-sea-floor-base from .cc-map-stage). */
+  background: var(--pirate-sea-floor-base, rgb(142, 139, 183));
+  /* Kept in sync with `pirateSeaPalette.ts` (Kenney packed tilemap PNG samples). */
+  --pirate-sea-surface: rgb(181, 176, 221);
+  --pirate-sea-surface-b: rgb(177, 172, 217);
+  --pirate-sea-foam: rgb(188, 184, 228);
+  --pirate-sea-channel: rgb(169, 164, 205);
+  --pirate-sea-ink: rgb(68, 65, 93);
+  /* Nautical chart: crisp ink rim + one hard “paper lift” shadow (no blurry float). */
+  --pirate-chart-rim: color-mix(in oklch, var(--pirate-sea-ink) 44%, transparent);
+  --pirate-chart-lift: color-mix(in oklch, var(--pirate-sea-ink) 24%, transparent);
+  /* Agent readability: subtle hard-edge keyline + tiny lift, not bloom. */
+  --pirate-agent-keyline: color-mix(in oklch, var(--pirate-sea-ink) 70%, var(--cc-bg-deck));
+  --pirate-agent-lift: color-mix(in oklch, var(--pirate-sea-surface) 35%, transparent);
+}
+
+.cc-flow-wrap[data-cc-map-sea="pirates"] .cc-map-islands-layer {
+  z-index: 1;
+}
+
+/* Agent figures: same world transform as islands. Stack below .react-flow__nodes for hit tests. */
+.cc-flow-wrap[data-cc-map-sea="pirates"] .cc-map-agents-layer {
+  z-index: 2;
+}
+
+.cc-map-agent-mount {
+  overflow: visible;
+  pointer-events: none;
+}
+
+.cc-flow-wrap[data-cc-map-sea="pirates"] .react-flow__nodes {
+  position: relative;
+  z-index: 3;
+}
+
+/* @xyflow “selection group” layer (dotted + grab) for graph-selected nodes.
+   Map focus is `selectedId` + MapAgentFiguresLayer only — never show this. */
+.cc-flow-wrap[data-cc-map-sea="pirates"] .react-flow__nodesselection,
+.cc-flow-wrap[data-cc-map-sea="pirates"] .react-flow__nodesselection-rect,
+.cc-flow-wrap[data-cc-map-sea="pirates"] .react-flow__selection {
+  display: none !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* RF outer shell for map nodes (invisible unit hit + waypoints). Strip theme/selected/focus. */
+.cc-flow-wrap[data-cc-map-sea="pirates"] .react-flow__node.react-flow__node-agentUnit,
+.cc-flow-wrap[data-cc-map-sea="pirates"] .react-flow__node.react-flow__node-mapWaypoint {
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  background: transparent !important;
+}
+
+/* Kenney art lives in the world layer — no second keyline on each 16px tile. */
+.cc-flow-wrap[data-cc-map-sea="pirates"] .cc-map-agents-world .cc-unit--kenney .cc-unit__pirate:not(.cc-unit__pirate--lod-far) {
+  box-shadow: none !important;
+}
+
+/* Land sits above sea — one sharp offset reads like chart elevation, not a soft UI card. */
+.cc-flow-wrap[data-cc-map-sea="pirates"] .cc-map-island-mount {
+  isolation: isolate;
+  /* Keep workspace mounts from reading like rectangular containers. */
+  filter: none;
+}
+
+.cc-flow-wrap .react-flow {
+  width: 100%;
+  height: 100%;
+  /* Library defaults can add a 1px edge; strip so map↔rail isn’t a double line. */
+  border: none;
+  outline: none;
+  box-shadow: none;
+  /* Map @xyflow/react theming to app semantic tokens (follows html data-theme). */
+  --xy-background-color: var(--cc-map-film);
+  --xy-background-pattern-dots-color: color-mix(
+    in oklch,
+    var(--cc-border-unit) 48%,
+    color-mix(in oklch, var(--caret-amber) 12%, var(--cc-border-unit)) 52%
+  );
+  --xy-background-pattern-lines-color: color-mix(in oklch, var(--cc-border-unit) 34%, transparent);
+  --xy-minimap-background-color: color-mix(
+    in oklch,
+    var(--surface-right-panel) 78%,
+    var(--cc-map-void-tint) 22%
+  );
+  --xy-minimap-mask-background-color: color-mix(
+    in oklch,
+    var(--text-strong) 12%,
+    color-mix(in oklch, var(--cc-bg-deck) 92%, var(--cc-map-void-tint) 8%)
+  );
+  --xy-minimap-mask-stroke-color: color-mix(
+    in oklch,
+    var(--cc-border-unit) 58%,
+    color-mix(in oklch, var(--caret-amber) 8%, var(--cc-border-unit)) 42%
+  );
+  --xy-minimap-node-stroke-color: color-mix(in oklch, var(--cc-border-unit) 65%, var(--cc-accent-amber) 4%);
+  --xy-controls-button-background-color: transparent;
+  --xy-controls-button-background-color-hover: var(--surface-hover);
+  --xy-controls-button-color: var(--cc-text-label);
+  --xy-controls-button-color-hover: var(--cc-text-data);
+  --xy-controls-button-border-color: var(--cc-border-unit);
+  --xy-controls-box-shadow: none;
+  --xy-selection-background-color: color-mix(in oklch, var(--cc-accent-amber) 12%, transparent);
+  --xy-selection-border: 1px dotted color-mix(in oklch, var(--cc-accent-amber) 45%, var(--cc-border-unit));
+  --xy-node-background-color: transparent;
+  --xy-node-border-default: 1px solid transparent;
+  --xy-node-color-default: var(--cc-text-data);
+  --xy-edge-stroke: color-mix(
+    in oklch,
+    var(--cc-border-unit) 52%,
+    color-mix(in oklch, var(--caret-amber) 6%, var(--cc-border-unit)) 48%
+  );
+  --xy-edge-stroke-selected: var(--cc-accent-amber);
+}
+
+/* Must follow `.cc-flow-wrap .react-flow` — that block sets `--xy-background-color: var(--cc-map-film)`, which
+   would otherwise win at equal specificity and flash map-film as a horizontal seam at high zoom.
+   Only set the CSS var: xyflow applies `background-color` from it on `.react-flow`. Do not paint
+   `.react-flow__renderer` — it stacks above PirateSeaLayer (z-index 4) and would blank the map. */
+.cc-flow-wrap[data-cc-map-sea="pirates"] .react-flow {
+  --xy-background-color: var(--pirate-sea-floor-base, rgb(142, 139, 183));
+}
+
+.cc-flow-wrap .react-flow__background {
+  background-color: var(--cc-map-film) !important;
+}
+
+.cc-flow-wrap[data-cc-map-sea="pirates"] .react-flow__background {
+  background-color: transparent !important;
+}
+
+/* Map nodes: explicit focus ring when the node wrapper is focusable / roving tabindex. */
+.cc-flow-wrap .react-flow__node:focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--cc-accent-amber) 52%, var(--cc-border-unit));
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Pirate map: interactive shell is the invisible hit target; visible figure is offset in world space. */
+.cc-flow-wrap[data-cc-map-sea="pirates"] .react-flow__node:focus,
+.cc-flow-wrap[data-cc-map-sea="pirates"] .react-flow__node:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Dots come from <Background /> only — avoid double grids on the renderer. */
+.cc-flow-wrap .react-flow__renderer {
+  background-image: none;
+}
+
+/* Full-pane pirate sea canvas (sibling under RF); seafloor shows through any subpixel gap. */
+.pirate-sea-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--pirate-sea-floor-base, rgb(142, 139, 183));
+  /* Kill inline-canvas descender gap; keeps the chart flush to the pane edge. */
+  line-height: 0;
+}
+
+.cc-pirate-map-world-shell,
+.cc-pirate-map-world {
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+/* Subpixel tear during animated zoom/pan: keep the transformed layer on its own plane. */
+.cc-flow-wrap[data-cc-map-sea="pirates"] .react-flow__viewport {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* Minimap: nested Panel inside CommandMinimapDock — anchor the dock, not the inner panel. */
+.cc-flow-wrap .cc-minimap-dock {
+  margin: 0 !important;
+  z-index: 6;
+  bottom: max(0px, var(--cc-map-flow-chrome-bottom), env(safe-area-inset-bottom, 0px)) !important;
+  right: max(0px, var(--cc-minimap-right), env(safe-area-inset-right, 0px)) !important;
+  top: auto !important;
+  left: auto !important;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  max-width: min(320px, calc(100% - var(--cc-map-rhythm-lg) * 2));
+  background: color-mix(in oklch, var(--surface-right-panel) 80%, var(--cc-map-void-tint) 20%);
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 84%, var(--cc-accent-amber) 9%);
+  border-radius: var(--cc-panel-squircle-r);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, var(--cc-border-unit) 22%, var(--cc-accent-amber) 2%),
+    0 1px 0 color-mix(in oklch, var(--cc-border-unit) 20%, transparent);
+  overflow: hidden;
+}
+
+.cc-flow-wrap .cc-minimap-dock--open {
+  width: auto;
+}
+
+/* Header-only: same drag offset as expanded; compact strip. */
+.cc-flow-wrap .cc-minimap-dock--collapsed {
+  width: max-content;
+  max-width: min(320px, calc(100% - var(--cc-map-rhythm-lg) * 2));
+}
+
+.cc-flow-wrap .cc-minimap-dock--open,
+.cc-flow-wrap .cc-minimap-dock--collapsed {
+  will-change: transform;
+}
+
+.cc-minimap-dock__chrome {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-map-rhythm-sm);
+  padding: var(--cc-map-rhythm-xs) var(--cc-map-rhythm-sm) var(--cc-map-rhythm-xs) var(--cc-map-rhythm-sm);
+  border-bottom: 1px solid color-mix(in oklch, var(--cc-border-unit) 42%, var(--cc-accent-amber) 4%);
+  background: color-mix(in oklch, var(--surface-card-strong) 94%, var(--cc-map-void-tint));
+  flex-shrink: 0;
+  min-height: calc(28px + var(--cc-map-rhythm-xs));
+}
+
+.cc-minimap-dock__chrome--collapsed {
+  justify-content: space-between;
+  border-bottom: none;
+  border-radius: var(--cc-panel-squircle-r);
+  padding-right: var(--cc-map-rhythm-sm);
+  box-shadow: inset 3px 0 0 color-mix(in oklch, var(--cc-accent-amber) 22%, transparent);
+}
+
+.cc-minimap-dock__chrome-spacer {
+  flex: 1;
+  min-width: 4px;
+  min-height: 1px;
+}
+
+.cc-minimap-dock__handle {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 6px;
+  margin: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: color-mix(in oklch, var(--cc-text-label) 78%, var(--cc-border-unit));
+  cursor: grab;
+  touch-action: none;
+  transition:
+    color 0.18s ease-out,
+    background-color 0.18s ease-out;
+}
+
+.cc-minimap-dock__handle:hover {
+  color: var(--cc-text-label);
+  background: color-mix(in oklch, var(--text-strong) 4%, transparent);
+}
+
+.cc-minimap-dock__handle:active {
+  cursor: grabbing;
+  background: color-mix(in oklch, var(--text-strong) 7%, transparent);
+}
+
+.cc-minimap-dock__handle:focus-visible {
+  outline: 1px solid color-mix(in oklch, var(--cc-accent-amber) 42%, var(--cc-border-unit));
+  outline-offset: 2px;
+}
+
+.cc-minimap-dock__grip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 11px;
+  opacity: 0.72;
+}
+
+.cc-minimap-dock__grip span {
+  display: block;
+  height: 1px;
+  border-radius: 0;
+  background: currentColor;
+}
+
+.cc-minimap-dock__chrome-actions {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex-shrink: 0;
+  padding-left: 4px;
+  border-left: 1px solid color-mix(in oklch, var(--cc-border-unit) 36%, transparent);
+}
+
+.cc-minimap-dock__chrome--collapsed .cc-minimap-dock__icon-btn--expand {
+  border-left: none;
+  padding-left: 0;
+  margin-left: 4px;
+}
+
+.cc-minimap-dock__icon-btn {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: color-mix(in oklch, var(--cc-text-label) 78%, var(--cc-border-unit));
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    color 0.18s ease-out,
+    background-color 0.18s ease-out;
+}
+
+.cc-minimap-dock__icon-btn:hover {
+  color: var(--cc-text-data);
+  background: color-mix(in oklch, var(--text-strong) 5%, transparent);
+}
+
+.cc-minimap-dock__icon-btn:active {
+  background: color-mix(in oklch, var(--text-strong) 8%, transparent);
+}
+
+.cc-minimap-dock__icon-btn:focus-visible {
+  outline: 1px solid color-mix(in oklch, var(--cc-accent-amber) 42%, var(--cc-border-unit));
+  outline-offset: 2px;
+}
+
+.cc-minimap-dock__map-shell {
+  position: relative;
+  display: block;
+  margin: 0;
+  padding: 0;
+  line-height: 0;
+  flex-shrink: 0;
+}
+
+/* Nested MiniMap is its own panel; drop XYFlow’s default panel margin so the dock doesn’t clip. */
+.cc-minimap-dock__map-shell > .react-flow__minimap.react-flow__panel {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-minimap-dock__handle,
+  .cc-minimap-dock__icon-btn {
+    transition: none;
+  }
+
+  .cc-waypoint {
+    transition: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .cc-minimap-dock__handle,
+  .cc-minimap-dock__icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+/* Expanded minimap only — avoids fighting peek sizing on the same node. */
+.cc-flow-wrap .cc-minimap-dock--open .cc-minimap-dock__map-shell .react-flow__minimap {
+  position: relative !important;
+  bottom: auto !important;
+  right: auto !important;
+  top: auto !important;
+  left: auto !important;
+  margin: 0 !important;
+  background: var(--xy-minimap-background-color, var(--surface-right-panel)) !important;
+  border: none;
+  border-radius: 0 0 1px 1px;
+  box-shadow: none;
+  border-top: 1px solid color-mix(in oklch, var(--cc-border-unit) 44%, var(--cc-accent-amber) 3%);
+  z-index: 0;
+}
+
+.cc-flow-wrap .cc-minimap-dock--open .cc-minimap-dock__map-shell .react-flow__minimap-svg {
+  border-radius: 0 0 1px 1px;
+}
+
+.cc-flow-wrap .cc-minimap-dock--open .cc-minimap-dock__chrome {
+  border-radius: 0;
+}
+
+/* Minimap chrome pulses while any approval is pending (radar cue). */
+.cc-flow-wrap .cc-minimap-dock--attention .cc-minimap-dock__chrome {
+  animation: cc-alert-blink 0.7s steps(2, end) infinite;
+  border-color: color-mix(in oklch, var(--cc-accent-amber) 48%, var(--cc-border-unit));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-flow-wrap .cc-minimap-dock--attention .cc-minimap-dock__chrome {
+    animation: none;
+    border-color: color-mix(in oklch, var(--cc-accent-amber) 45%, var(--cc-border-unit));
+  }
+}
+
+/* Zoom / fit / theme — match .cc-deck-island__action-strip chrome (quiet HUD, not a separate “widget” style). */
+.cc-flow-wrap .cc-map-flow-controls.react-flow__controls {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 2px;
+  background: color-mix(in oklch, var(--surface-card-strong) 92%, var(--cc-map-void-tint));
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 80%, var(--cc-accent-amber) 4%);
+  border-radius: 6px;
+  box-shadow: 0 1px 0 color-mix(in oklch, var(--cc-border-unit) 14%, transparent);
+  bottom: max(0px, var(--cc-map-flow-chrome-bottom), env(safe-area-inset-bottom, 0px)) !important;
+  left: max(0px, env(safe-area-inset-left, 0px)) !important;
+  top: auto !important;
+  z-index: 4;
+}
+
+.cc-flow-wrap .cc-map-flow-controls.react-flow__controls.horizontal {
+  flex-direction: row;
+}
+
+.cc-flow-wrap .cc-map-flow-controls .react-flow__controls-button {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  margin: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cc-text-label);
+  fill: currentColor;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    color var(--ds-dur-fast) var(--ds-ease-out),
+    background-color var(--ds-dur-fast) var(--ds-ease-out),
+    opacity var(--ds-dur-fast) var(--ds-ease-out);
+}
+
+.cc-flow-wrap .cc-map-flow-controls .react-flow__controls-button:hover:not(:disabled) {
+  color: var(--cc-accent-amber);
+  background: color-mix(in oklch, var(--cc-accent-amber) 6%, transparent);
+}
+
+.cc-flow-wrap .cc-map-flow-controls .react-flow__controls-button:active:not(:disabled) {
+  background: color-mix(in oklch, var(--cc-accent-amber) 9%, transparent);
+}
+
+.cc-flow-wrap .cc-map-flow-controls .react-flow__controls-button:focus-visible {
+  outline: 2px solid var(--cc-accent-amber);
+  outline-offset: 2px;
+  z-index: 1;
+}
+
+.cc-flow-wrap .cc-map-flow-controls .react-flow__controls-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Match @xyflow/react style.css: filled paths, identical box to zoom/fit/minus. */
+.cc-flow-wrap .cc-map-flow-controls .react-flow__controls-button svg {
+  display: block;
+  width: 100%;
+  max-width: 12px;
+  max-height: 12px;
+  flex-shrink: 0;
+  fill: currentColor;
+}
+
+/* Debug control (stroke icon — not filled like zoom/theme). */
+.cc-flow-wrap .cc-map-flow-controls .react-flow__controls-button.cc-map-toolbar__debug svg {
+  fill: none;
+  stroke: currentColor;
+  max-width: 14px;
+  max-height: 14px;
+}
+
+/* Theme control: Lucide-style stroke icon (monitor) vs filled sun/moon. */
+.cc-flow-wrap
+  .cc-map-flow-controls
+  .react-flow__controls-button.cc-map-flow-theme
+  svg.cc-theme-pref-icon--stroke {
+  fill: none;
+  stroke: currentColor;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-flow-wrap .cc-map-flow-controls .react-flow__controls-button {
+    transition: none;
+  }
+}
+
+/* Invisible React Flow node: Kenney art is in MapAgentFiguresLayer. */
+.cc-agent-unit--hit {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  /* Hit target only; visible sprite lives in the world-figure layer. */
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.cc-agent-unit--hit:active {
+  cursor: grabbing;
+}
+
+.cc-agent-unit--hit--offline {
+  pointer-events: none;
+  cursor: default;
+}
+
+/* —— Unit frame —— (width/height come from React Flow node `style`; cards fill that box) */
+.cc-unit {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--cc-map-rhythm-md, 8px) var(--cc-map-rhythm-lg, 12px) var(--cc-map-rhythm-sm, 6px);
+  background: color-mix(in oklch, var(--cc-surface-unit) 94%, var(--cc-map-void-tint) 6%);
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 90%, var(--cc-accent-amber) 2%);
+  border-radius: 1px;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, var(--cc-border-unit) 38%, var(--cc-accent-amber) 2%),
+    inset 0 -1px 0 color-mix(in oklch, var(--cc-bg-deck) 70%, var(--cc-map-void-tint) 30%);
+  cursor: grab;
+  transition: border-color 0.12s ease-out, box-shadow 0.12s ease-out;
+}
+
+.cc-unit:active {
+  cursor: grabbing;
+}
+
+.cc-unit--selected {
+  border-color: var(--cc-accent-amber);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--caret-amber) 42%, transparent),
+    0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 70%, var(--cc-border-unit));
+}
+
+.cc-unit--fogged {
+  filter: grayscale(0.75) opacity(0.55);
+  pointer-events: none;
+}
+
+/* Filter + opacity repaints the whole node every frame a compositor resyncs (esp. over canvas). */
+.cc-unit--kenney.cc-unit--fogged {
+  filter: none;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.cc-unit--fogged::after {
+  content: "OFFLINE";
+  position: absolute;
+  inset: 4px auto auto 4px;
+  font: 700 8px/1 var(--cc-font-mono);
+  letter-spacing: 0.12em;
+  color: var(--cc-accent-fog);
+}
+
+.cc-unit {
+  position: relative;
+}
+
+.cc-unit:focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--cc-accent-amber) 52%, var(--cc-border-unit));
+  outline-offset: 2px;
+  z-index: 1;
+}
+
+/* Map-native Kenney thread figure — plumb + sprite + name/tactical (matches AGENT_UNIT_NODE_* in layout) */
+.cc-unit--kenney {
+  display: block;
+  padding: 0 1px 1px 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow: visible;
+  min-height: 0;
+  /* Match the layout node width so absolute cues (J) align; avoid `isolation` (extra offscreen + repaints with sea layer). */
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Wraps nudge + cue + sprite row; should span the RF node width (see AGENT_UNIT_NODE_WIDTH). */
+.cc-unit--kenney__nudge-group {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+/* Persisted-idle skull: single-tile focus, quieter callout (no plumbob / chest). */
+.cc-unit--kenney--skull .cc-unit--kenney__status-chip {
+  opacity: 0.9;
+}
+.cc-unit--kenney__overhead--skull {
+  margin-bottom: 2px;
+}
+.cc-unit--kenney__overhead--skull .cc-unit--kenney__name {
+  opacity: 0.92;
+}
+.cc-unit--kenney__sprite-chest-row--skull {
+  justify-content: center;
+}
+
+.cc-unit--kenney__body {
+  display: block;
+  min-width: 0;
+}
+
+/* Plumb + callout over the 16px sprite; 16px character + chest are a single tight row below. */
+.cc-unit--kenney__figure-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Keeps the treasure chest right beside the 16px figure (not at the map node edge from flex-grow). */
+.cc-unit--kenney__sprite-chest-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1px 2px;
+  flex: 0 0 auto;
+}
+
+.cc-unit--kenney__sprite-chest-row--chest-left {
+  flex-direction: row-reverse;
+}
+
+/* Plumb + integrated readout — one vertical cluster above the figure. */
+.cc-unit--kenney__overhead {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--cc-map-rhythm-xs);
+  width: 100%;
+  max-width: 100%;
+  flex: 0 0 auto;
+  margin: 0 0 var(--cc-map-rhythm-xs);
+  min-height: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* J badge sits in this row — never position it over the full-width name strip (was absolute top/right on nudge-group). */
+.cc-unit--kenney__plumbob-row {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+/* Status-only pill; name is a separate line above (readable on sea in light + dark). */
+.cc-unit--kenney__status-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 2px 8px 2px;
+  border-radius: 999px;
+  line-height: 1.15;
+  background: color-mix(in oklch, var(--cc-bg-deck) 88%, var(--cc-map-void-tint) 12%);
+  border: 1px solid color-mix(in oklch, var(--ds-border-subtle, var(--cc-border-unit)) 34%, transparent);
+  box-shadow: 0 1px 2px color-mix(in oklch, var(--pirate-sea-ink) 12%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cc-unit--kenney__status-chip {
+    transition:
+      background-color var(--ds-dur-normal) var(--ds-ease-out),
+      border-color var(--ds-dur-normal) var(--ds-ease-out),
+      box-shadow var(--ds-dur-normal) var(--ds-ease-out),
+      opacity var(--ds-dur-normal) var(--ds-ease-out);
+  }
+
+  .cc-unit--kenney__name,
+  .cc-unit--kenney__tag {
+    transition:
+      color var(--ds-dur-normal) var(--ds-ease-out),
+      opacity var(--ds-dur-normal) var(--ds-ease-out);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .cc-unit--kenney__status-chip {
+    border-color: color-mix(in oklch, var(--ds-border-subtle, var(--cc-border-unit)) 52%, transparent);
+    box-shadow: 0 1px 2px color-mix(in oklch, var(--pirate-sea-ink) 18%, transparent);
+  }
+}
+
+.cc-unit--kenney__plumbob {
+  position: relative;
+  z-index: 1;
+  display: block;
+  flex-shrink: 0;
+  transform: translate3d(0, 0.5px, 0);
+  /* Color from .cc-unit--kenney__glyph + .cc-unit--situation-* — no extra loud mix here. */
+  filter: drop-shadow(0 1px 1px color-mix(in oklch, var(--pirate-sea-ink) 24%, transparent));
+}
+
+@media (prefers-contrast: more) {
+  .cc-unit--kenney__plumbob {
+    filter: drop-shadow(0 0 0.5px color-mix(in oklch, var(--cc-bg-deck) 70%, var(--pirate-sea-ink) 30%))
+      drop-shadow(0 1px 2px color-mix(in oklch, var(--pirate-sea-ink) 38%, transparent));
+  }
+}
+
+.cc-unit--kenney__sprite-stack {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+/* —— Map thread “focus” (active): Sims/RTS — ground light + plumb + nameplate. No full-token chrome box. —— */
+.cc-unit--kenney.cc-unit--selected {
+  filter: none;
+  box-shadow: none;
+  isolation: isolate;
+}
+
+/* Soft pool under the unit (reads on sea; not a devtools rect). */
+.cc-unit--kenney.cc-unit--selected::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  bottom: 0;
+  width: 64px;
+  height: 22px;
+  transform: translate3d(-50%, 0, 0);
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 90% 75% at 50% 100%,
+    color-mix(in oklch, var(--cc-accent-amber) 20%, transparent) 0%,
+    color-mix(in oklch, var(--cc-accent-amber) 5%, transparent) 45%,
+    transparent 70%
+  );
+  opacity: 0.95;
+}
+
+.cc-unit--kenney.cc-unit--selected .cc-unit--kenney__nudge-group {
+  position: relative;
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cc-unit--kenney.cc-unit--selected::after,
+  .cc-unit--kenney.cc-unit--selected .cc-unit--kenney__status-chip,
+  .cc-unit--kenney.cc-unit--selected .cc-unit--kenney__plumbob {
+    transition:
+      opacity var(--ds-dur-normal) var(--ds-ease-out),
+      box-shadow var(--ds-dur-normal) var(--ds-ease-out),
+      border-color var(--ds-dur-normal) var(--ds-ease-out),
+      background-color var(--ds-dur-normal) var(--ds-ease-out),
+      filter var(--ds-dur-normal) var(--ds-ease-out);
+  }
+}
+
+/* Lift the status chip — name stays outside as plain type. */
+.cc-unit--kenney.cc-unit--selected .cc-unit--kenney__status-chip {
+  border-color: color-mix(in oklch, var(--cc-accent-amber) 40%, var(--ds-border-subtle, var(--cc-border-unit)) 50%);
+  background: color-mix(in oklch, var(--cc-bg-deck) 86%, var(--cc-accent-amber) 9%);
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 24%, transparent),
+    0 3px 12px -3px color-mix(in oklch, var(--pirate-sea-ink) 18%, transparent),
+    0 0 18px -6px color-mix(in oklch, var(--cc-accent-amber) 18%, transparent);
+}
+
+/* Active = plumb reads “lit” (character select / Sims-adjacent). */
+.cc-unit--kenney.cc-unit--selected .cc-unit--kenney__plumbob {
+  filter: drop-shadow(0 0 5px color-mix(in oklch, var(--cc-accent-amber) 42%, transparent))
+    drop-shadow(0 1px 1.5px color-mix(in oklch, var(--pirate-sea-ink) 22%, transparent));
+}
+
+/* Merged live states: still no outer token box; attention tightens the nameplate, J pops the key hint. */
+.cc-unit--kenney.cc-unit--selected.cc-unit--alert,
+.cc-unit--kenney.cc-unit--selected.cc-unit--keyboard-cue,
+.cc-unit--kenney.cc-unit--selected.cc-unit--alert.cc-unit--keyboard-cue {
+  z-index: auto;
+  animation: none;
+  box-shadow: none;
+  filter: none;
+}
+
+.cc-unit--kenney.cc-unit--selected.cc-unit--alert .cc-unit--kenney__status-chip {
+  border-color: color-mix(in oklch, var(--cc-accent-amber) 52%, var(--ds-border-subtle, var(--cc-border-unit)) 35%);
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 32%, transparent),
+    0 3px 14px -3px color-mix(in oklch, var(--pirate-sea-ink) 20%, transparent),
+    0 0 20px -5px color-mix(in oklch, var(--cc-accent-amber) 24%, transparent);
+}
+
+/* No card “breathe” on map figures — pulsing box-shadow repaints the whole stack and reads as flicker on pixel art. */
+.cc-unit--kenney.cc-unit--busy {
+  animation: none;
+}
+
+.cc-unit--kenney__sprite {
+  position: relative;
+  z-index: 1;
+  display: block;
+}
+
+.cc-unit--kenney__footsteps {
+  position: absolute;
+  left: 0;
+  top: -2px;
+  z-index: 0;
+  opacity: 0.82;
+  box-shadow: none !important;
+}
+
+.cc-unit--kenney__footsteps--trail {
+  left: -1px;
+  top: -6px;
+  opacity: 0.62;
+}
+
+.cc-unit--kenney__chest {
+  flex-shrink: 0;
+  opacity: 0.98;
+}
+
+.cc-unit--kenney__glyph {
+  display: block;
+  flex-shrink: 0;
+  color: color-mix(in oklch, var(--cc-accent-amber) 48%, var(--cc-text-label));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cc-unit--kenney__glyph {
+    transition: color var(--ds-dur-normal) var(--ds-ease-out), opacity var(--ds-dur-normal) var(--ds-ease-out);
+  }
+}
+
+/* Name sits outside the status chip; can read wider than the node (mount overflow: visible). */
+.cc-unit--kenney__name {
+  display: block;
+  margin: 0;
+  width: min(56ch, min(480px, 92vw));
+  max-width: min(56ch, min(480px, 92vw));
+  padding: 0 2px;
+  box-sizing: border-box;
+  font-family: var(--cc-font-display);
+  font-size: 8px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  text-transform: none;
+  text-align: center;
+  align-self: center;
+  color: var(--cc-text-data, var(--text-primary));
+  overflow: visible;
+  text-overflow: unset;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-shadow:
+    0 0 4px color-mix(in srgb, var(--pirate-sea-surface, var(--cc-bg-deck)) 88%, white 12%),
+    0 1px 2px color-mix(in oklch, var(--pirate-sea-ink) 32%, transparent);
+}
+
+html[data-theme="light"] .cc-flow-wrap[data-cc-map-sea="pirates"] .cc-unit--kenney__name {
+  color: var(--text-primary, var(--cc-text-data));
+  text-shadow:
+    0 0 6px color-mix(in srgb, var(--pirate-sea-surface, rgb(188, 184, 228)) 92%, white),
+    0 1px 1px color-mix(in srgb, white 55%, var(--pirate-sea-ink) 45%);
+}
+
+.cc-unit--kenney__tag {
+  flex-shrink: 0;
+  margin: 0;
+  font-size: 6.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: color-mix(in oklch, var(--ds-text-subtle, var(--cc-text-label)) 28%, var(--cc-accent-amber) 72%);
+  text-shadow: none;
+}
+
+html[data-theme="light"] .cc-flow-wrap[data-cc-map-sea="pirates"] .cc-unit--kenney__tag {
+  color: color-mix(in oklch, var(--text-primary) 22%, var(--cc-accent-amber) 78%);
+}
+
+html[data-theme="light"]
+  .cc-flow-wrap[data-cc-map-sea="pirates"]
+  .cc-unit--situation-idle
+  .cc-unit--kenney__tag {
+  color: color-mix(in oklch, var(--cc-accent-ready) 74%, var(--text-primary) 26%);
+}
+
+/* READY — former default amber chip was misread as “hold”; busy keeps that amber read. */
+.cc-unit--situation-idle .cc-unit--kenney__tag {
+  color: color-mix(in oklch, var(--cc-accent-ready) 68%, var(--ds-text-strong, var(--cc-text-data)) 32%);
+  opacity: 0.95;
+}
+
+.cc-unit--situation-idle .cc-unit--kenney__glyph {
+  color: color-mix(in oklch, var(--cc-accent-ready) 74%, var(--cc-text-label));
+}
+
+.cc-unit--kenney.cc-unit--fogged .cc-unit--kenney__glyph {
+  color: color-mix(in oklch, var(--cc-accent-fog) 64%, var(--cc-text-label));
+  opacity: 0.9;
+}
+
+.cc-unit--kenney.cc-unit--fogged .cc-unit--kenney__name {
+  opacity: 0.82;
+}
+
+.cc-unit--kenney.cc-unit--fogged .cc-unit--kenney__status-chip {
+  opacity: 0.88;
+}
+
+.cc-unit--kenney__cue {
+  position: relative;
+  inset: auto;
+  flex-shrink: 0;
+  z-index: 1;
+  padding: 0 3px 1px;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  line-height: 1.1;
+  color: var(--cc-bg-deck);
+  background: color-mix(in oklch, var(--cc-accent-amber) 80%, #2a1f0a);
+  border: 1px solid color-mix(in oklch, var(--cc-accent-amber) 50%, var(--cc-border-unit));
+  border-radius: 1px;
+}
+
+.cc-unit--alert {
+  animation: cc-alert-blink 0.55s steps(2, end) infinite;
+}
+
+/* Attention: tension on the nameplate + glyph, not a box around the whole unit. */
+.cc-unit--kenney.cc-unit--alert {
+  animation: none;
+  opacity: 1;
+  filter: none;
+  box-shadow: none;
+}
+
+.cc-unit--kenney.cc-unit--alert:not(.cc-unit--selected) .cc-unit--kenney__status-chip {
+  border-color: color-mix(in oklch, var(--cc-accent-amber) 36%, var(--ds-border-subtle, var(--cc-border-unit)) 50%);
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 16%, transparent);
+}
+
+/* Enter/J: badge is the affordance; avoid boxing the full token. */
+.cc-unit--keyboard-cue {
+  z-index: 2;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 40%, transparent),
+    0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 48%, var(--cc-border-unit)),
+    0 0 20px -6px color-mix(in oklch, var(--cc-accent-amber) 26%, transparent);
+}
+
+.cc-unit--kenney.cc-unit--keyboard-cue {
+  z-index: 2;
+  box-shadow: none;
+  filter: none;
+}
+
+.cc-unit--kenney.cc-unit--keyboard-cue .cc-unit--kenney__cue {
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 38%, var(--cc-border-unit)),
+    0 0 10px 0 color-mix(in oklch, var(--cc-accent-amber) 32%, transparent);
+}
+
+.cc-unit__keyboard-ribbon {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  padding: 2px 7px 3px;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cc-bg-deck);
+  background: color-mix(in oklch, var(--cc-accent-amber) 88%, #2a1f0a 12%);
+  border: 1px solid color-mix(in oklch, var(--cc-accent-amber) 50%, var(--cc-border-unit));
+  border-left-width: 0;
+  border-bottom-width: 0;
+  border-top-right-radius: 0;
+  line-height: 1.15;
+  max-width: 62%;
+  text-align: right;
+  pointer-events: none;
+  box-shadow: 0 1px 0 color-mix(in oklch, var(--cc-bg-deck) 30%, transparent);
+}
+
+.cc-unit--lod-minimal .cc-unit__keyboard-ribbon {
+  font-size: 6.5px;
+  padding: 1px 5px 2px;
+  max-width: 75%;
+}
+
+.cc-unit--lod-icon.cc-unit--keyboard-cue {
+  position: relative;
+}
+
+.cc-unit--lod-icon .cc-unit__keyboard-loom {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in oklch, var(--cc-accent-amber) 62%, var(--cc-border-unit));
+  pointer-events: none;
+  z-index: 0;
+  animation: cc-kbd-loom 1.1s ease-in-out infinite;
+}
+
+@keyframes cc-kbd-loom {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.05);
+  }
+}
+
+.cc-unit--busy {
+  animation: cc-status-breathe 4.4s ease-in-out infinite;
+}
+
+/* Agent-card pulse is invisible when the node is a bare sprite; motion lives on the pirate. */
+.cc-unit--lod-icon.cc-unit--busy {
+  animation: none;
+  box-shadow: none;
+}
+
+@keyframes cc-alert-blink {
+  0%,
+  49% {
+    opacity: 1;
+    border-color: var(--cc-border-unit);
+    filter: brightness(1);
+  }
+  50%,
+  100% {
+    opacity: 0.38;
+    border-color: color-mix(in oklch, var(--cc-accent-amber) 64%, var(--cc-border-unit));
+    filter: brightness(1.08);
+  }
+}
+
+@keyframes cc-status-breathe {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklch, var(--cc-border-unit) 36%, var(--cc-accent-amber) 2%),
+      0 0 0 0 color-mix(in oklch, var(--cc-accent-amber) 16%, transparent);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklch, var(--cc-border-unit) 36%, var(--cc-accent-amber) 2%),
+      0 0 0 4px color-mix(in oklch, var(--cc-accent-amber) 28%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-unit {
+    transition: none;
+  }
+
+  .cc-unit--alert {
+    animation: none;
+    opacity: 1;
+    filter: none;
+    border-color: color-mix(in oklch, var(--cc-accent-amber) 55%, var(--cc-border-unit));
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 45%, transparent),
+      0 0 0 2px color-mix(in oklch, var(--cc-accent-amber) 35%, transparent);
+  }
+
+  .cc-unit--kenney.cc-unit--alert {
+    animation: none;
+    filter: none;
+    opacity: 1;
+    box-shadow: none;
+  }
+
+  .cc-unit--kenney.cc-unit--alert:not(.cc-unit--selected) .cc-unit--kenney__status-chip {
+    box-shadow: 0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 28%, transparent);
+  }
+
+  .cc-unit--busy {
+    animation: none;
+    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 32%, transparent);
+  }
+
+  .cc-unit--lod-icon .cc-unit__keyboard-loom {
+    animation: none;
+    opacity: 0.85;
+    transform: scale(1.02);
+  }
+
+  .cc-island-log__dot--pulse {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .cc-island-log--attention {
+    outline: 2px solid color-mix(in oklch, var(--cc-accent-amber) 45%, transparent);
+    outline-offset: 1px;
+  }
+
+  .cc-deck-island__thread-status--alert {
+    animation: none;
+    filter: none;
+    opacity: 1;
+  }
+
+  .cc-minimap-node--alert,
+  .cc-minimap-node--error {
+    animation: none;
+    opacity: 1;
+    filter: contrast(1.12);
+  }
+
+  .cc-minimap-node--stale {
+    animation: none;
+    opacity: 0.92;
+  }
+}
+
+/* Situation modifiers (glyph tint; SVG glyphs use `currentColor`). */
+.cc-unit--situation-unread:not(.cc-unit--alert) .cc-unit__glyph,
+.cc-unit--situation-unread:not(.cc-unit--alert) .cc-unit--kenney__glyph {
+  color: color-mix(in oklch, var(--cc-accent-amber) 65%, var(--cc-text-label));
+}
+
+.cc-unit--situation-review:not(.cc-unit--alert):not(.cc-unit--busy) .cc-unit__glyph,
+.cc-unit--situation-review:not(.cc-unit--alert):not(.cc-unit--busy) .cc-unit--kenney__glyph {
+  color: color-mix(in oklch, var(--cc-accent-amber) 32%, var(--cc-text-label));
+}
+
+.cc-unit--situation-error:not(.cc-unit--alert) .cc-unit__glyph,
+.cc-unit--situation-error:not(.cc-unit--alert) .cc-unit--kenney__glyph {
+  color: color-mix(in oklch, var(--cc-accent-red) 62%, var(--cc-text-label));
+}
+
+.cc-unit--situation-error:not(.cc-unit--alert) {
+  border-color: color-mix(in oklch, var(--cc-accent-red) 38%, var(--cc-border-unit));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--cc-border-unit) 65%, transparent),
+    0 0 0 1px color-mix(in oklch, var(--cc-accent-red) 22%, transparent);
+}
+
+/* Map Kenney: error reads on glyph + tactical, not a full token “card” rim. */
+.cc-unit--kenney.cc-unit--situation-error:not(.cc-unit--alert) {
+  border: none;
+  box-shadow: none;
+}
+
+.cc-unit--situation-stale:not(.cc-unit--alert):not(.cc-unit--busy) .cc-unit__glyph,
+.cc-unit--situation-stale:not(.cc-unit--alert):not(.cc-unit--busy) .cc-unit--kenney__glyph {
+  color: color-mix(in oklch, var(--cc-accent-fog) 58%, var(--cc-text-label));
+}
+
+.cc-unit--situation-stale:not(.cc-unit--alert):not(.cc-unit--busy) {
+  border-color: color-mix(in oklch, var(--cc-accent-fog) 42%, var(--cc-border-unit));
+  opacity: 0.92;
+}
+
+.cc-unit--lod-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  overflow: visible;
+  /* Far zoom: read as a Kenney character on the water, not a full thread card. */
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  cursor: grab;
+}
+
+.cc-unit--lod-icon.cc-unit--selected {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  outline: none;
+}
+
+/* Situation tints (replaces SVG glyph `currentColor` at icon zoom). */
+.cc-unit--lod-icon.cc-unit--situation-unread:not(.cc-unit--alert):not(.cc-unit--selected) .cc-unit__pirate--lod-far,
+.cc-unit--lod-icon.cc-unit--situation-stale:not(.cc-unit--alert):not(.cc-unit--selected) .cc-unit__pirate--lod-far {
+  filter: drop-shadow(0 0 1px color-mix(in oklch, var(--cc-accent-amber) 28%, var(--cc-text-label)));
+}
+
+.cc-unit--lod-icon.cc-unit--situation-review:not(.cc-unit--alert):not(.cc-unit--busy):not(.cc-unit--selected) .cc-unit__pirate--lod-far {
+  filter: drop-shadow(0 0 1px color-mix(in oklch, var(--cc-accent-amber) 24%, var(--cc-text-label)));
+}
+
+.cc-unit--lod-icon.cc-unit--situation-error:not(.cc-unit--alert):not(.cc-unit--selected) .cc-unit__pirate--lod-far {
+  filter: drop-shadow(0 0 1px color-mix(in oklch, var(--cc-accent-red) 42%, var(--cc-text-label)));
+}
+
+.cc-unit--lod-icon.cc-unit--selected .cc-unit__pirate--lod-far {
+  filter: drop-shadow(1px 0 0 color-mix(in oklch, var(--cc-accent-amber) 55%, var(--pirate-sea-ink)))
+    drop-shadow(-1px 0 0 color-mix(in oklch, var(--cc-accent-amber) 55%, var(--pirate-sea-ink)))
+    drop-shadow(0 1px 0 color-mix(in oklch, var(--cc-accent-amber) 55%, var(--pirate-sea-ink)))
+    drop-shadow(0 -1px 0 color-mix(in oklch, var(--cc-accent-amber) 55%, var(--pirate-sea-ink)));
+}
+
+/* Slight scale at far zoom so 16px Kenney readout stays legible on the map. */
+.cc-unit--lod-icon .cc-unit__pirate--lod-far {
+  display: block;
+  transform: scale(1.3);
+  transform-origin: center center;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.cc-unit--lod-minimal .cc-unit__minimal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+
+.cc-unit--lod-minimal .cc-unit__title {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+.cc-unit__glyph {
+  display: inline-block;
+  flex-shrink: 0;
+  color: var(--cc-text-label);
+  vertical-align: middle;
+}
+
+.cc-unit__glyph--inline {
+  vertical-align: middle;
+}
+
+.cc-unit--busy .cc-unit__glyph,
+.cc-unit--busy .cc-unit--kenney__glyph {
+  color: color-mix(in oklch, var(--cc-accent-amber) 58%, var(--cc-border-unit));
+}
+
+.cc-unit--alert .cc-unit__glyph,
+.cc-unit--alert .cc-unit--kenney__glyph {
+  color: var(--cc-accent-amber);
+}
+
+.cc-unit__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--cc-text-label);
+}
+
+.cc-unit__header {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-map-rhythm-md, 8px);
+  flex-wrap: wrap;
+  margin-bottom: var(--cc-map-rhythm-sm, 6px);
+}
+
+.cc-unit__header .cc-unit__status {
+  gap: 5px;
+}
+
+/* Kenney map sprite: crisp pixel edges (vendor fallbacks in one block). */
+.cc-unit__pirate {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* One hairline (double rings read as broken UI, not “sea lift”). */
+.cc-unit--kenney .cc-unit__pirate:not(.cc-unit__pirate--lod-far) {
+  filter: none;
+  box-shadow: 0 0 0 0.5px
+    var(--pirate-agent-keyline, color-mix(in oklch, var(--pirate-sea-ink, rgb(68, 65, 93)) 64%, var(--cc-bg-deck)));
+}
+
+/* Sprite + chest: selected token uses one amber keyline, not a second stack. */
+.cc-unit--kenney.cc-unit--selected .cc-unit__pirate:not(.cc-unit__pirate--lod-far) {
+  filter: none;
+  box-shadow: 0 0 0 0.5px color-mix(in oklch, var(--cc-accent-amber) 38%, var(--pirate-sea-ink, rgb(68, 65, 93)));
+}
+
+.cc-unit__badge {
+  margin-left: auto;
+  padding: 2px 6px;
+  border: 1px solid var(--cc-border-unit);
+  color: var(--cc-text-label);
+  font-size: 10px;
+}
+
+.cc-unit__tools {
+  color: var(--cc-accent-amber);
+  font-size: 10px;
+}
+
+.cc-unit__title {
+  font-size: 13px;
+  margin-bottom: var(--cc-map-rhythm-sm, 6px);
+  color: var(--cc-text-data);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cc-unit__progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.cc-unit__progress--empty {
+  opacity: 0.5;
+  font-size: 10px;
+}
+
+.cc-unit__progress-track {
+  flex: 1;
+  height: 6px;
+  background: var(--surface-control);
+  border: 1px solid var(--cc-border-unit);
+}
+
+.cc-unit__progress-fill {
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    var(--caret-amber-dim),
+    var(--cc-accent-amber)
+  );
+}
+
+.cc-unit__progress-label {
+  font-size: 10px;
+  color: var(--cc-text-label);
+  min-width: 32px;
+  text-align: right;
+}
+
+.cc-unit__preview {
+  font-family: var(--cc-font-body);
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--cc-text-label);
+  max-height: 2.7em;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+
+.cc-unit__preview--2 {
+  max-height: 5.4em;
+}
+
+.cc-unit__meta {
+  font-size: 10px;
+  color: var(--cc-text-label);
+  opacity: 0.9;
+}
+
+.cc-unit__ws {
+  margin-top: 6px;
+  font-size: 9px;
+  color: var(--cc-accent-fog);
+  letter-spacing: 0.08em;
+}
+
+.cc-unit__plan-step {
+  font-size: 10px;
+  color: var(--cc-accent-fog);
+  letter-spacing: 0.04em;
+  margin: -2px 0 6px;
+}
+
+/* Workspace deck zone (project compound / RTS base readout) */
+.cc-zone {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  /* Fixed rhythm so zone chrome matches thread cards (avoids cqw of full deck mis-scaling) */
+  padding: var(--cc-map-rhythm-lg, 12px) calc(var(--cc-map-rhythm-lg, 12px) + 2px);
+  --cc-zone-fill: color-mix(in oklch, var(--cc-surface-unit) 86%, var(--cc-map-film));
+  background-color: var(--cc-zone-fill);
+  background-image: url("/map-decals/zone-hatch.svg");
+  background-size: var(--cc-zone-hatch-tile) var(--cc-zone-hatch-tile);
+  background-repeat: repeat;
+  background-position: var(--cc-zone-hatch-phase-x, 0px) var(--cc-zone-hatch-phase-y, 0px);
+  background-blend-mode: var(--cc-zone-hatch-blend);
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 86%, var(--cc-accent-amber) 9%);
+  border-radius: 1px;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, var(--cc-border-unit) 30%, var(--cc-accent-amber) 3%),
+    inset 0 -1px 0 color-mix(in oklch, var(--cc-bg-deck) 55%, var(--cc-map-void-tint) 45%);
+  cursor: default;
+  overflow: hidden;
+  transition: border-color 0.12s ease-out, box-shadow 0.12s ease-out;
+}
+
+.cc-zone.cc-zone--pirate-island {
+  background-image: none;
+  --cc-zone-fill: transparent;
+  /* Island sits on the sea — avoid a heavy “panel” frame; read as land mass. */
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 38%, var(--cc-map-void-tint) 50%);
+  border-radius: min(1.1rem, 3.5vw);
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--cc-bg-deck) 10%, transparent);
+  transition: border-color 0.18s ease-out, box-shadow 0.18s ease-out;
+}
+
+/* Do not strobe the whole node (incl. tile canvas) on attention; pulse the rim only. */
+.cc-zone.cc-zone--pirate-island.cc-zone--alert {
+  filter: none;
+  opacity: 1;
+  border-color: color-mix(in oklch, var(--cc-accent-amber) 58%, var(--cc-border-unit));
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 40%, var(--cc-border-unit)),
+    inset 0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 20%, transparent);
+  animation: cc-zone-pirate-attention 1.15s ease-in-out infinite;
+}
+
+@keyframes cc-zone-pirate-attention {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 32%, var(--cc-border-unit)),
+      inset 0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 12%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px color-mix(in oklch, var(--cc-accent-amber) 50%, var(--cc-border-unit)),
+      inset 0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 22%, transparent);
+  }
+}
+
+.cc-zone--pirate-island .cc-zone__island-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+.cc-zone--pirate-island > *:not(.cc-zone__island-canvas) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Land canvas: 1px ink rim + hard offset — matches tactical pixel art, avoids generic glow. */
+.cc-flow-wrap[data-cc-map-sea="pirates"] .cc-zone__island-canvas {
+  /* Keep the sea continuous between workspaces: no canvas-level rim/lift rectangle. */
+  filter: none;
+}
+
+/* Island-first workspace — full-bleed tile canvas, light HUD, no card hatch. */
+.cc-zone--kenney.cc-zone--pirate-island {
+  padding: 0;
+  --cc-zone-fill: transparent;
+  background-image: none;
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--cc-border-unit) 32%, var(--cc-map-void-tint) 40%);
+  border-radius: min(1.1rem, 3.5vw);
+}
+
+/* Map: land tile + labels only — no gray “project card” / glossy rounded panel. */
+.cc-zone--map-land.cc-zone--pirate-island {
+  --cc-zone-fill: transparent;
+  background: none;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+  overflow: hidden;
+  transition: filter 0.2s ease-out;
+}
+
+.cc-zone--map-land.cc-zone--pirate-island.cc-zone--active-ws,
+.cc-zone--map-land.cc-zone--pirate-island.cc-zone--alert,
+.cc-zone--map-land.cc-zone--alert,
+.cc-zone--map-land.cc-zone--keyboard-cue,
+.cc-zone--map-land.cc-zone--ops:not(.cc-zone--alert) {
+  border: none;
+  box-shadow: none;
+  outline: none;
+  animation: none;
+}
+
+/* Attention: no strobing the outer wrapper; hint on the land canvas only. */
+.cc-zone--map-land.cc-zone--pirate-island.cc-zone--alert .cc-zone__island-canvas {
+  animation: cc-map-island-attention 1.15s ease-in-out infinite;
+}
+
+@keyframes cc-map-island-attention {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.93;
+  }
+}
+
+/* HUD: floating type only — no bottom gloss strip */
+.cc-zone--map-land .cc-zone--kenney__hud {
+  background: none;
+  padding: 2px 5px 4px;
+}
+
+/* Hairline “chart rule” above workspace title on the map */
+.cc-zone--map-land .cc-zone--kenney__hud::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  right: 10px;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in oklch, var(--cc-accent-amber) 35%, var(--pirate-sea-ink)) 35%,
+    transparent 100%
+  );
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.cc-zone--map-land .cc-zone--kenney__name,
+.cc-zone--map-land .cc-zone--kenney__path,
+.cc-zone--map-land .cc-zone--kenney__situation,
+.cc-zone--map-land .cc-zone--kenney__pending {
+  text-shadow:
+    0 0 3px color-mix(in oklch, var(--cc-bg-deck) 62%, #0a0a0b),
+    0 1px 1px color-mix(in oklch, var(--cc-map-void-tint) 44%, #000);
+}
+
+.cc-zone--kenney--far .cc-zone--kenney__hud {
+  display: none;
+}
+
+.cc-zone--map-land .cc-zone--kenney__flag-anchor {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  width: max-content;
+  max-width: none;
+  pointer-events: auto;
+  /* Pull label down into the flag slightly: line boxes still leave visual gap after -100%. */
+  transform: translate(-50%, calc(-100% + 6px));
+}
+
+/* Full line width (no island cap): translate(-50%, …) must use the same width as the painted text,
+   otherwise the label looks left-shifted above the flag. */
+.cc-zone--map-land .cc-zone--kenney__flag-workspace {
+  flex-shrink: 0;
+  width: max-content;
+  max-width: none;
+  padding: 0 2px 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* One horizontal line above the flag: global .cc-unit--kenney__name uses white-space: normal and
+   overflow-wrap: anywhere, which stacks glyphs when width is tight; reset for this label only. */
+.cc-zone--map-land .cc-zone--kenney__flag-workspace .cc-unit--kenney__name {
+  display: inline-block;
+  width: auto;
+  max-width: none;
+  vertical-align: top;
+  line-height: 1;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: manual;
+}
+
+.cc-zone--map-land .cc-zone--kenney__flag-trigger {
+  position: absolute;
+  min-width: 38px;
+  height: 20px;
+  border: 1px solid color-mix(in oklch, var(--cc-accent-amber) 42%, var(--cc-border-unit));
+  border-radius: 2px;
+  padding: 0 7px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  color: color-mix(in oklch, var(--cc-text) 95%, var(--cc-accent-amber) 2%);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklch, var(--cc-map-void-tint) 56%, var(--cc-bg-deck)),
+    color-mix(in oklch, var(--cc-map-void-tint) 40%, var(--cc-bg-deck))
+  );
+  text-shadow: 0 1px 0 color-mix(in oklch, var(--cc-bg-deck) 55%, #000);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 16%, transparent),
+    1px 1px 0 color-mix(in oklch, var(--cc-map-void-tint) 50%, transparent);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.cc-zone--map-land .cc-zone--kenney__flag-trigger--island {
+  left: 50%;
+  top: 100%;
+  width: 16px;
+  height: 32px;
+  min-width: 16px;
+  padding: 0;
+  opacity: 0;
+  border: none;
+  background: transparent;
+  transform: translate(-50%, 14px);
+}
+
+.cc-zone--map-land .cc-zone--kenney__flag-trigger:hover {
+  filter: brightness(1.07);
+}
+
+.cc-zone--map-land .cc-zone--kenney__flag-trigger:focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--cc-accent-amber) 75%, white);
+  outline-offset: 1px;
+}
+
+.cc-zone--map-land .cc-zone--kenney__flag-panel {
+  position: absolute;
+  left: 8px;
+  top: 32px;
+  right: 8px;
+  z-index: 2;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in oklch, var(--cc-accent-fog) 42%, var(--cc-border-unit));
+  border-radius: 2px;
+  background: color-mix(in oklch, var(--cc-bg-deck) 86%, var(--cc-map-void-tint));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--cc-accent-fog) 18%, transparent),
+    2px 2px 0 color-mix(in oklch, var(--cc-map-void-tint) 50%, transparent);
+  pointer-events: auto;
+}
+
+.cc-zone--map-land .cc-zone--kenney__flag-panel-title {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: color-mix(in oklch, var(--cc-text) 94%, var(--cc-accent-amber) 2%);
+}
+
+.cc-zone--map-land .cc-zone--kenney__flag-panel-status {
+  margin-top: 2px;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  color: color-mix(in oklch, var(--cc-accent-amber) 68%, var(--cc-text));
+}
+
+.cc-zone--map-land .cc-zone--kenney__flag-panel-path {
+  margin: 4px 0 0;
+  font-size: 7px;
+  line-height: 1.3;
+  color: color-mix(in oklch, var(--cc-accent-fog) 84%, var(--cc-text) 12%);
+  word-break: break-all;
+}
+
+.cc-zone--kenney__hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  padding: 4px 7px 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px 0;
+  background: linear-gradient(
+    0deg,
+    color-mix(in oklch, var(--cc-bg-deck) 70%, transparent) 0%,
+    color-mix(in oklch, var(--cc-bg-deck) 0%, transparent) 100%
+  );
+  pointer-events: none;
+}
+
+.cc-zone--kenney__hud-top {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cc-zone--kenney__situation {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: color-mix(in oklch, var(--cc-text) 90%, var(--cc-accent-amber) 3%);
+  opacity: 0.9;
+}
+
+.cc-zone--kenney__pending {
+  min-width: 1.1em;
+  text-align: center;
+  font-size: 8px;
+  font-weight: 800;
+  padding: 0 4px;
+  border-radius: 1px;
+  color: var(--cc-bg-deck);
+  background: color-mix(in oklch, var(--cc-accent-amber) 80%, #2a1f0a);
+  border: 1px solid color-mix(in oklch, var(--cc-accent-amber) 45%, var(--cc-border-unit));
+}
+
+.cc-zone--kenney__name {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  line-height: 1.2;
+  color: color-mix(in oklch, var(--cc-text) 96%, var(--cc-accent-amber) 1%);
+  text-shadow: 0 0 6px color-mix(in oklch, var(--cc-bg-deck) 70%, #0a0a0b);
+}
+
+.cc-zone--kenney__path {
+  margin: 0;
+  font-size: 7.5px;
+  line-height: 1.25;
+  color: color-mix(in oklch, var(--cc-accent-fog) 88%, var(--cc-text) 8%);
+  opacity: 0.88;
+  max-height: 2.6em;
+  overflow: hidden;
+  word-break: break-all;
+}
+
+.cc-zone--kenney__cue {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  z-index: 2;
+  padding: 2px 5px 2px;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cc-bg-deck);
+  background: color-mix(in oklch, var(--cc-accent-amber) 70%, #2a1f0a);
+  border: 1px solid color-mix(in oklch, var(--cc-accent-amber) 50%, var(--cc-border-unit));
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.cc-zone--active-ws {
+  border-color: color-mix(in oklch, var(--cc-accent-amber) 42%, var(--cc-border-unit));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 28%, transparent),
+    inset 0 1px 0 color-mix(in oklch, var(--cc-border-unit) 30%, var(--cc-accent-amber) 3%);
+}
+
+.cc-zone--fogged {
+  filter: grayscale(0.65) contrast(0.92) opacity(0.72);
+  /* Calm hatch + preserve type: veil over pattern, same tile + theme blend */
+  background-image:
+    linear-gradient(
+      0deg,
+      color-mix(in oklch, var(--cc-bg-deck) 20%, transparent),
+      color-mix(in oklch, var(--cc-bg-deck) 20%, transparent)
+    ),
+    url("/map-decals/zone-hatch.svg");
+  background-size: auto, var(--cc-zone-hatch-tile) var(--cc-zone-hatch-tile);
+  background-repeat: no-repeat, repeat;
+  background-position:
+    0 0,
+    var(--cc-zone-hatch-phase-x, 0px) var(--cc-zone-hatch-phase-y, 0px);
+  background-blend-mode: normal, var(--cc-zone-hatch-blend);
+}
+
+/* Map land: offline veil on the tile, not a second gray panel */
+.cc-zone--map-land.cc-zone--fogged {
+  background: none;
+  background-image: none;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: auto;
+  background-blend-mode: normal;
+}
+
+.cc-zone--fogged .cc-zone__situation {
+  color: var(--cc-accent-fog);
+}
+
+.cc-zone--alert {
+  animation: cc-alert-blink 0.55s steps(2, end) infinite;
+}
+
+.cc-zone--keyboard-cue {
+  z-index: 1;
+  outline: 1px solid color-mix(in oklch, var(--cc-accent-amber) 52%, var(--cc-border-unit));
+  outline-offset: 3px;
+}
+
+.cc-zone__keyboard-hairline {
+  position: absolute;
+  top: 7px;
+  left: 10px;
+  z-index: 2;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: color-mix(in oklch, var(--cc-accent-amber) 75%, var(--cc-text-data));
+  pointer-events: none;
+  text-shadow:
+    0 0 6px var(--cc-bg-deck),
+    0 1px 0 color-mix(in oklch, var(--cc-map-void-tint) 50%, var(--cc-bg-deck));
+}
+
+.cc-zone--ops:not(.cc-zone--alert) {
+  animation: cc-zone-ops-breathe 3.8s ease-in-out infinite;
+}
+
+@keyframes cc-zone-ops-breathe {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklch, var(--cc-border-unit) 30%, var(--cc-accent-amber) 3%),
+      0 0 0 0 color-mix(in oklch, var(--cc-accent-amber) 0%, transparent);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklch, var(--cc-border-unit) 30%, var(--cc-accent-amber) 3%),
+      0 0 0 3px color-mix(in oklch, var(--cc-accent-amber) 18%, transparent);
+  }
+}
+
+.cc-zone__corners {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.cc-zone__corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: color-mix(in oklch, var(--cc-accent-amber) 35%, var(--cc-border-unit));
+  border-style: solid;
+  border-width: 0;
+  opacity: 0.85;
+}
+
+.cc-zone__corner--tl {
+  top: 5px;
+  left: 5px;
+  border-top-width: 2px;
+  border-left-width: 2px;
+}
+
+.cc-zone__corner--tr {
+  top: 5px;
+  right: 5px;
+  border-top-width: 2px;
+  border-right-width: 2px;
+}
+
+.cc-zone__corner--bl {
+  bottom: 5px;
+  left: 5px;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
+}
+
+.cc-zone__corner--br {
+  bottom: 5px;
+  right: 5px;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
+}
+
+.cc-zone__stack {
+  position: absolute;
+  right: 14px;
+  bottom: 40px;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  opacity: 0.55;
+}
+
+.cc-zone__stack-plume {
+  width: 6px;
+  height: 18px;
+  border-radius: 3px 3px 1px 1px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklch, var(--cc-text-label) 25%, transparent) 0%,
+    transparent 100%
+  );
+  animation: cc-zone-plume 2.2s ease-in-out infinite;
+}
+
+@keyframes cc-zone-plume {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(-3px) scaleY(1.12);
+    opacity: 0.65;
+  }
+}
+
+.cc-zone__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cc-map-rhythm-md, 8px);
+  margin-bottom: var(--cc-map-rhythm-sm, 6px);
+}
+
+.cc-zone__situation {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--cc-text-label);
+}
+
+.cc-zone__badge {
+  min-width: 1.4em;
+  padding: 2px 6px;
+  text-align: center;
+  font-size: 10px;
+  color: var(--cc-bg-deck);
+  background: color-mix(in oklch, var(--cc-accent-amber) 72%, var(--cc-border-unit));
+  border-radius: 1px;
+}
+
+.cc-zone__title {
+  font-size: clamp(15px, 0.9rem + 0.22vw, 18px);
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cc-text-data);
+  margin: 0 0 var(--cc-map-rhythm-md, 8px);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-zone__stats {
+  margin: 0;
+  font-size: 10px;
+  color: var(--cc-text-label);
+  letter-spacing: 0.06em;
+}
+
+.cc-zone__branch {
+  margin: 8px 0 0;
+  font-size: 10px;
+  color: color-mix(in oklch, var(--cc-accent-amber) 45%, var(--cc-text-label));
+}
+
+.cc-zone__path {
+  margin: 6px 0 0;
+  font-size: 9px;
+  color: var(--cc-accent-fog);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cc-zone__glyph {
+  display: inline-block;
+  flex-shrink: 0;
+  color: color-mix(in oklch, var(--cc-accent-amber) 55%, var(--cc-text-label));
+  vertical-align: middle;
+}
+
+.cc-zone__glyph--inline {
+  width: 8px;
+  height: 8px;
+}
+
+.cc-zone--situation-busy:not(.cc-zone--alert) .cc-zone__glyph,
+.cc-zone--situation-busy:not(.cc-zone--alert) .cc-zone__glyph--inline {
+  color: color-mix(in oklch, var(--cc-accent-amber) 48%, var(--cc-text-label));
+}
+
+.cc-zone--situation-error:not(.cc-zone--alert) .cc-zone__glyph,
+.cc-zone--situation-error:not(.cc-zone--alert) .cc-zone__glyph--inline {
+  color: color-mix(in oklch, var(--cc-accent-red) 65%, var(--cc-text-label));
+}
+
+.cc-zone--situation-attention .cc-zone__glyph,
+.cc-zone--situation-attention .cc-zone__glyph--inline {
+  color: color-mix(in oklch, var(--cc-accent-amber) 75%, var(--cc-text-label));
+}
+
+.cc-zone--lod-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+}
+
+.cc-zone--lod-icon .cc-zone__glyph {
+  display: block;
+}
+
+.cc-zone__minimal {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 100%;
+}
+
+.cc-zone__minimal .cc-zone__glyph {
+  margin-top: 2px;
+}
+
+.cc-zone__minimal-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cc-zone__minimal-text .cc-zone__title {
+  margin: 0;
+  font-size: 13px;
+  color: var(--cc-text-data);
+  letter-spacing: 0.03em;
+}
+
+.cc-zone__status-chip {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--cc-accent-fog);
+}
+
+.cc-zone:focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--cc-accent-amber) 48%, var(--cc-border-unit));
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-zone {
+    transition: none;
+  }
+
+  .cc-zone--alert {
+    animation: none;
+    border-color: color-mix(in oklch, var(--cc-accent-amber) 55%, var(--cc-border-unit));
+  }
+
+  .cc-zone.cc-zone--pirate-island.cc-zone--alert {
+    animation: none;
+    box-shadow: 0 0 0 1px color-mix(in oklch, var(--cc-accent-amber) 42%, var(--cc-border-unit));
+  }
+
+  .cc-zone--map-land.cc-zone--pirate-island.cc-zone--alert {
+    box-shadow: none;
+    border: none;
+  }
+
+  .cc-zone--map-land.cc-zone--pirate-island.cc-zone--alert .cc-zone__island-canvas {
+    animation: none;
+  }
+
+  .cc-zone--map-land.cc-zone--ops:not(.cc-zone--alert) {
+    box-shadow: none;
+  }
+
+  .cc-zone--ops:not(.cc-zone--alert) {
+    animation: none;
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklch, var(--cc-border-unit) 30%, var(--cc-accent-amber) 3%),
+      0 0 0 2px color-mix(in oklch, var(--cc-accent-amber) 14%, transparent);
+  }
+
+  .cc-zone__stack-plume {
+    animation: none;
+    opacity: 0.45;
+  }
+}
+
+/*
+ * Minimap nodes: rely on XYFlow rx/ry (nodeBorderRadius). CSS clip-path on SVG rects is flaky
+ * in some WebViews and can clip shapes to invisible slivers.
+ */
+.cc-flow-wrap .cc-minimap-dock__map-shell .react-flow__minimap .react-flow__minimap-node.cc-minimap-node--deck {
+  opacity: 0.92;
+  cursor: pointer;
+}
+
+/* Workspace zone footprint — invisible on the main canvas, bounds for RF + minimap. */
+.cc-map-zone-minimap-hit {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* Minimap urgency */
+.cc-minimap-node--alert {
+  animation: cc-alert-blink 0.55s steps(2, end) infinite;
+}
+
+.cc-minimap-node--error {
+  animation: cc-alert-blink 0.55s steps(2, end) infinite;
+  stroke: color-mix(in oklch, var(--cc-accent-red) 72%, var(--cc-border-unit)) !important;
+}
+
+.cc-minimap-node--stale {
+  stroke: color-mix(in oklch, var(--cc-accent-fog) 65%, var(--cc-border-unit)) !important;
+  opacity: 0.88;
+}
+
+/* Keyboard focus: minimap rects are often focusable; SVG outline is spotty—use drop-shadow. */
+.cc-flow-wrap .cc-minimap-dock__map-shell .react-flow__minimap .react-flow__minimap-node:focus-visible {
+  outline: none;
+  filter: drop-shadow(0 0 0 1.5px color-mix(in oklch, var(--cc-accent-amber) 55%, var(--cc-border-unit)));
+}
+
+/* Map waypoint pins (camera bookmarks) */
+.cc-waypoint {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--cc-map-rhythm-xs, 4px);
+  cursor: grab;
+  user-select: none;
+  border-radius: 2px;
+  transition: filter 0.12s ease-out;
+}
+
+.cc-waypoint:active {
+  cursor: grabbing;
+}
+
+.cc-waypoint:focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--cc-accent-amber) 50%, var(--cc-border-unit));
+  outline-offset: 3px;
+}
+
+.cc-waypoint__pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: color-mix(in oklch, var(--cc-map-film) 28%, var(--cc-border-unit));
+  filter: drop-shadow(0 0 1px color-mix(in oklch, var(--cc-accent-amber) 35%, transparent));
+}
+
+.cc-waypoint__label {
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: var(--cc-text-label);
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Command bar — primary use: nested in .cc-deck-island__strip (no bottom dock) */
+.cc-command-bar {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  z-index: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  margin: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0 0 11px 11px;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .cc-command-bar {
+    backdrop-filter: none;
+  }
+}
+
+.cc-command-bar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cc-command-bar__row--alert {
+  border-left: 3px solid var(--cc-accent-amber);
+  padding-left: 10px;
+}
+
+.cc-command-bar__context {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  letter-spacing: 0.01em;
+  color: var(--cc-text-data);
+}
+
+.cc-command-bar__name {
+  font-weight: 600;
+  color: var(--cc-text-data);
+  min-width: 0;
+}
+
+.cc-command-bar__meta {
+  font-size: 11px;
+  color: var(--cc-text-label);
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+.cc-command-bar__warn {
+  color: var(--cc-accent-amber);
+}
+
+.cc-command-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cc-cmd-btn {
+  font-family: var(--cc-font-mono);
+  font-size: 11px;
+  padding: 8px 12px;
+  background: var(--surface-card);
+  border: 1px solid var(--cc-border-unit);
+  color: var(--cc-text-data);
+  cursor: pointer;
+  border-radius: 1px;
+}
+
+.cc-cmd-btn:hover {
+  border-color: color-mix(in oklch, var(--cc-accent-amber) 42%, var(--cc-border-unit));
+  color: var(--cc-text-data);
+}
+
+.cc-cmd-btn:focus-visible {
+  outline: 2px solid var(--cc-accent-amber);
+  outline-offset: 2px;
+}
+
+.cc-cmd-btn--primary {
+  background: color-mix(in oklch, var(--cc-accent-amber) 34%, var(--surface-card-strong));
+  border-color: var(--cc-accent-amber);
+}
+
+.cc-cmd-btn--danger {
+  border-color: var(--cc-accent-red);
+  color: var(--cc-accent-red);
+}
+
+.cc-cmd-btn--ghost {
+  background: transparent;
+}
+
+.cc-kbd {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  font-size: 10px;
+  border: 1px solid var(--cc-border-unit);
+  color: var(--cc-text-label);
+}
+
+/* Island: tactical mono HUD — matches thread-status chips + map chrome */
+.cc-deck-island .cc-command-bar {
+  gap: var(--cc-map-rhythm-sm, 6px);
+  padding: var(--cc-map-rhythm-sm, 6px) calc(var(--cc-map-rhythm-md, 8px) + 2px)
+    var(--cc-map-rhythm-sm, 6px);
+  border-radius: 0;
+}
+
+/* When Agent dock is open, map command bar is wayfinding + Focus / Compose, not the session home. */
+.cc-deck-island .cc-command-bar--map-readout-only {
+  border-inline-start-color: color-mix(in oklch, var(--cc-border-unit) 45%, transparent);
+}
+
+.cc-deck-island .cc-command-bar--map-readout-only .cc-command-bar__name {
+  font-size: clamp(9px, calc(0.16cqw + 8.5px), 10.5px);
+  letter-spacing: 0.08em;
+  opacity: 0.92;
+}
+
+.cc-deck-island .cc-command-bar--map-readout-only .cc-command-bar__subline {
+  margin-top: 0;
+  gap: 4px;
+}
+
+.cc-deck-island .cc-command-bar__row {
+  gap: var(--cc-map-rhythm-md, 10px);
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.cc-deck-island .cc-command-bar__row--alert {
+  border-left: none;
+  padding-left: var(--cc-map-rhythm-md, 8px);
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--cc-accent-amber) 13%, transparent) 0%,
+    transparent min(100px, 36%)
+  );
+}
+
+/* Agent title + subline (status / tokens) — no card chrome; strip stays on the map void. */
+.cc-deck-island .cc-command-bar__readout {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  cursor: default;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.cc-deck-island .cc-command-bar__row--identity .cc-command-bar__readout,
+.cc-deck-island .cc-command-bar__row--alert .cc-command-bar__readout {
+  flex: 1 1 auto;
+}
+
+.cc-deck-island .cc-command-bar__readout .cc-command-bar__context {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0;
+}
+
+.cc-deck-island .cc-command-bar__row--identity .cc-command-bar__context {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--cc-map-rhythm-xs, 4px);
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  color: var(--cc-text-data);
+}
+
+/* Stack name above status line — matches thread chrome and avoids wrap jank beside glyphs. */
+.cc-deck-island .cc-command-bar__identity-head {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+}
+
+.cc-deck-island .cc-command-bar__diff-preview {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--cc-font-mono);
+  font-size: clamp(9px, calc(0.16cqw + 8px), 10px);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+  text-transform: none;
+  color: color-mix(in oklch, var(--cc-text-label) 88%, var(--cc-accent-amber) 12%);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cc-deck-island .cc-command-bar__row--identity .cc-command-bar__name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  width: auto;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  word-break: break-word;
+  font: inherit;
+}
+
+.cc-deck-island .cc-command-bar__subline {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--cc-map-rhythm-sm, 6px);
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Status chip uses base .cc-deck-island__thread-status__label (mono, uppercase) */
+.cc-deck-island .cc-command-bar__thread-status {
+  flex: 0 0 auto;
+  gap: var(--cc-map-rhythm-xs, 4px);
+  margin: 0;
+  padding: 0;
+}
+
+.cc-deck-island .cc-command-bar__thread-status .cc-deck-island__thread-status__glyph {
+  flex-shrink: 0;
+}
+
+/* Same line box as the identity row (1.2) so name + status don’t look vertically offset. */
+.cc-deck-island .cc-command-bar__thread-status .cc-deck-island__thread-status__label {
+  line-height: 1.2;
+}
+
+.cc-deck-island .cc-command-bar__row--alert .cc-command-bar__context {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--cc-map-rhythm-sm, 6px);
+  min-width: 0;
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  line-height: 1.2;
+  color: var(--cc-text-data);
+}
+
+.cc-deck-island .cc-command-bar__row--alert .cc-command-bar__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: normal;
+  text-transform: uppercase;
+}
+
+.cc-deck-island .cc-command-bar__row--alert .cc-command-bar__meta {
+  min-width: 0;
+  overflow: visible;
+  white-space: nowrap;
+}
+
+.cc-deck-island .cc-command-bar__row--alert .cc-command-bar__thread-status {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.cc-deck-island .cc-command-bar__row--alert .cc-command-bar__warn {
+  flex: 0 0 auto;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.cc-deck-island .cc-command-bar__context {
+  gap: var(--cc-map-rhythm-sm, 6px);
+  min-width: 0;
+}
+
+.cc-deck-island .cc-command-bar__meta {
+  flex: 0 0 auto;
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--cc-text-label);
+}
+
+.cc-deck-island .cc-command-bar__meta--prompt {
+  color: color-mix(in oklch, var(--cc-accent-amber) 48%, var(--cc-text-label));
+}
+
+.cc-deck-island .cc-command-bar__meta--tokens {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklch, var(--cc-text-label) 88%, var(--cc-text-data) 12%);
+  opacity: 0.94;
+}
+
+.cc-deck-island .cc-command-bar__actions {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  gap: 0;
+  padding: 2px;
+  border-radius: 6px;
+  background: color-mix(in oklch, var(--surface-card) 55%, transparent);
+  border: 1px solid var(--ds-border-subtle, var(--cc-border-unit));
+}
+
+/* Identity row: Focus + Compose; no segmented chrome (Changes/Agent/Log stay in the island strip). */
+.cc-deck-island .cc-command-bar__actions--lone {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--cc-map-rhythm-xs, 4px);
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.cc-deck-island .cc-command-bar__actions--lone .cc-cmd-btn + .cc-cmd-btn {
+  box-shadow: none;
+}
+
+.cc-deck-island .cc-cmd-btn {
+  padding: 5px 9px;
+  font-family: var(--cc-font-display);
+  font-size: clamp(8px, calc(0.15cqw + 7px), 9px);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border-radius: 6px;
+  border: none;
+  box-shadow: none;
+}
+
+.cc-deck-island .cc-cmd-btn + .cc-cmd-btn {
+  box-shadow: -1px 0 0 color-mix(in oklch, var(--cc-border-unit) 65%, transparent);
+}
+
+.cc-deck-island .cc-cmd-btn:hover {
+  background: color-mix(in oklch, var(--cc-text-label) 10%, var(--surface-card));
+  z-index: 1;
+}
+
+.cc-deck-island .cc-cmd-btn--primary:hover {
+  background: color-mix(in oklch, var(--cc-accent-amber) 42%, var(--surface-card-strong));
+}
+
+.cc-deck-island .cc-cmd-btn--danger:hover {
+  background: color-mix(in oklch, var(--cc-accent-red) 12%, var(--surface-card));
+  color: var(--cc-accent-red);
+}
+
+.cc-deck-island .cc-cmd-btn:focus-visible {
+  z-index: 1;
+}
+
+.cc-deck-island .cc-cmd-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Identity row — sentence-case map + composer shortcuts; must follow base .cc-cmd-btn. */
+.cc-deck-island .cc-cmd-btn.cc-cmd-btn--sentence {
+  font-family: var(--cc-font-body);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 88%, var(--cc-accent-amber) 2%);
+  background: color-mix(in oklch, var(--surface-card) 40%, transparent);
+  padding: 5px 10px;
+}
+
+.cc-deck-island .cc-cmd-btn.cc-cmd-btn--sentence:hover {
+  border-color: color-mix(in oklch, var(--cc-accent-amber) 38%, var(--cc-border-unit));
+  background: color-mix(in oklch, var(--cc-text-label) 8%, var(--surface-card));
+}
+
+.cc-deck-island .cc-kbd {
+  margin-left: 4px;
+  padding: 0 4px;
+  font-size: 9px;
+  border-radius: 3px;
+  border-color: var(--ds-border-subtle, var(--cc-border-unit));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-deck-island .cc-cmd-btn:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Changes (working tree) — left rail, mirrors .cc-event-log. Hidden when collapsed (toolbar reopens with D). */
+.cc-tree-panel {
+  box-sizing: border-box;
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  align-self: stretch;
+  flex: 0 0 var(--cc-tree-gutter);
+  width: var(--cc-tree-gutter);
+  max-width: min(920px, 85vw);
+  /* Flush to .cc-deck-split top/bottom — safe area is padding inside scroll areas, not outer margin. */
+  margin-top: 0;
+  margin-bottom: 0;
+  /* Inherit void from .cc-deck-split / .cc-deck (no second opaque paint). */
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow: hidden;
+  border-radius: var(--cc-panel-squircle-r) 0 0 var(--cc-panel-squircle-r);
+}
+
+/* Changes rail: file tree rows and staged states — tint from deck void, not global surface-hover cards. */
+.cc-tree-panel .diff-row {
+  background: transparent;
+}
+.cc-tree-panel .diff-row:hover {
+  background: color-mix(in oklch, var(--cc-border-unit) 12%, var(--cc-bg-deck));
+}
+.cc-tree-panel .diff-row.active {
+  background: color-mix(in oklch, var(--border-accent-soft) 12%, var(--cc-bg-deck));
+  box-shadow: inset 0 0 0 1px var(--border-accent-soft);
+}
+.cc-tree-panel .diff-row.staged {
+  background: color-mix(in oklch, var(--status-success) 9%, var(--cc-bg-deck));
+  border-left: 2px solid var(--ds-git-staged-row-border, var(--border-subtle));
+}
+.cc-tree-panel .diff-row.staged:hover {
+  background: color-mix(in oklch, var(--status-success) 14%, var(--cc-bg-deck));
+}
+.cc-tree-panel .diff-tree-node {
+  background: transparent;
+}
+.cc-tree-panel .diff-tree-node:hover {
+  background: color-mix(in oklch, var(--cc-border-unit) 12%, var(--cc-bg-deck));
+}
+.cc-tree-panel .diff-tree-node.active {
+  background: color-mix(in oklch, var(--border-accent-soft) 12%, var(--cc-bg-deck));
+  box-shadow: inset 0 0 0 1px var(--border-accent-soft);
+}
+.cc-tree-panel .diff-tree-node.staged {
+  background: color-mix(in oklch, var(--status-success) 9%, var(--cc-bg-deck));
+  border-left: 2px solid var(--ds-git-staged-row-border, var(--border-subtle));
+}
+.cc-tree-panel .diff-tree-node.staged:hover {
+  background: color-mix(in oklch, var(--status-success) 14%, var(--cc-bg-deck));
+}
+
+/* Scrollable / flex region below the header (mirrors event-log list slot). */
+.cc-tree-panel__body {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cc-tree-panel__body > .diff-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cc-tree-panel__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 0 0 auto;
+  background: transparent;
+  /* Match .cc-tree-panel .diff-panel horizontal padding so the tab strip and list column align. */
+  padding: 8px 12px 6px;
+  border-bottom: 1px solid color-mix(in oklch, var(--cc-border-unit) 65%, transparent);
+}
+
+/* Drag handle between Changes rail and map (width driven by --cc-tree-gutter on .cc-deck-split). */
+.cc-tree-panel-resizer {
+  box-sizing: border-box;
+  flex: 0 0 6px;
+  width: 6px;
+  margin-top: 0;
+  margin-bottom: 0;
+  align-self: stretch;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 6;
+  /* No border/shadow: hairlines here sat on the tree/map edge and read as an extra frame. */
+  background: transparent;
+  box-shadow: none;
+}
+
+.cc-tree-panel-resizer:hover {
+  background: color-mix(in oklch, var(--border-accent) 16%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-tree-panel-resizer {
+    transition: none;
+  }
+}
+
+/* Drag handle between map and event log (width driven by --cc-event-log-gutter on .cc-deck-split). */
+.cc-event-log-resizer {
+  box-sizing: border-box;
+  flex: 0 0 6px;
+  width: 6px;
+  margin-top: 0;
+  margin-bottom: 0;
+  align-self: stretch;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 6;
+  background: transparent;
+  box-shadow: none;
+}
+
+.cc-event-log-resizer:hover {
+  background: color-mix(in oklch, var(--border-accent) 16%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-event-log-resizer {
+    transition: none;
+  }
+}
+
+/* Event log — wide: in-flow right rail (full height of .cc-deck-split); narrow: absolute sheet (container query). */
+.cc-event-log {
+  box-sizing: border-box;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  align-self: stretch;
+  position: relative;
+  flex: 0 0 var(--cc-event-log-gutter);
+  width: var(--cc-event-log-gutter);
+  max-width: min(640px, 50vw);
+  margin-top: 0;
+  margin-bottom: 0;
+  /* Clip flex children so the list slot gets a defined height; scroll stays on the list. */
+  overflow: hidden;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0 var(--cc-panel-squircle-r) var(--cc-panel-squircle-r) 0;
+}
+
+.cc-event-log__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 8px 12px 6px;
+  background: transparent;
+  border-bottom: 1px solid color-mix(in oklch, var(--cc-border-unit) 65%, transparent);
+}
+
+.cc-event-log__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.cc-event-log__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.cc-event-log__filter {
+  font-family: var(--cc-font-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  padding: 4px 8px;
+  border-radius: 2px;
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 70%, transparent);
+  background: transparent;
+  color: var(--cc-text-label);
+  cursor: pointer;
+}
+
+.cc-event-log__filter:hover {
+  border-color: color-mix(in oklch, var(--cc-accent-amber) 40%, var(--cc-border-unit));
+  color: var(--cc-text-data);
+}
+
+.cc-event-log__filter.is-active {
+  border-color: var(--cc-accent-amber);
+  color: var(--cc-accent-amber);
+  background: color-mix(in oklch, var(--cc-accent-amber) 12%, transparent);
+}
+
+.cc-event-log__filter:focus-visible {
+  outline: 2px solid var(--cc-accent-amber);
+  outline-offset: 1px;
+}
+
+.cc-event-log__filter-count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+.cc-event-log__titleline {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cc-event-log__title {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--cc-accent-fog);
+}
+
+.cc-event-log__count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cc-text-data);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--cc-border-unit) 35%, transparent);
+}
+
+.cc-event-log__collapse {
+  flex-shrink: 0;
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding: 7px 12px;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  color: var(--cc-text-label);
+  cursor: pointer;
+}
+
+.cc-event-log__collapse:hover {
+  color: var(--cc-accent-amber);
+  background: color-mix(in oklch, var(--cc-accent-amber) 6%, transparent);
+}
+
+.cc-event-log__collapse:focus-visible {
+  outline: 2px solid var(--cc-accent-amber);
+  outline-offset: 2px;
+}
+
+.cc-event-log__collapse-label {
+  margin-right: 4px;
+}
+
+.cc-event-log__list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px 12px;
+  padding-bottom: max(16px, calc(8px + env(safe-area-inset-bottom, 0px)));
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* Same surface as the rail — no tone shift that reads as a border at the panel edge. */
+  background: transparent;
+  box-sizing: border-box;
+}
+
+.cc-event-log__li {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: 0 0 auto;
+}
+
+.cc-event-log__empty-li {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.cc-event-log__empty {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--cc-accent-fog);
+  padding: 12px 8px;
+  margin: 0;
+  text-align: center;
+  max-width: 32ch;
+}
+
+.cc-event-log__row {
+  display: grid;
+  grid-template-columns: 7px 38px 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  row-gap: 3px;
+  align-items: start;
+  text-align: left;
+  width: 100%;
+  padding: 8px 10px;
+  background: color-mix(in oklch, var(--cc-border-unit) 9%, var(--cc-bg-deck));
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 32%, var(--cc-bg-deck));
+  color: var(--cc-text-label);
+  cursor: pointer;
+  font-size: 10px;
+  border-radius: 4px;
+}
+
+.cc-event-log__row:hover {
+  border-color: var(--cc-accent-amber);
+  background: color-mix(in oklch, var(--cc-accent-amber) 7%, var(--cc-bg-deck));
+}
+
+.cc-event-log__row:focus-visible {
+  outline: 2px solid var(--cc-accent-amber);
+  outline-offset: 2px;
+}
+
+.cc-event-log__dot {
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in oklch, var(--cc-text-label) 55%, transparent);
+}
+
+.cc-event-log__dot--info {
+  background: color-mix(in oklch, var(--cc-text-label) 50%, transparent);
+}
+
+.cc-event-log__dot--success {
+  background: color-mix(
+    in oklch,
+    var(--status-success, var(--cc-accent-amber)) 62%,
+    var(--cc-border-unit)
+  );
+}
+
+.cc-event-log__dot--warn {
+  background: var(--cc-accent-amber);
+}
+
+.cc-event-log__dot--error {
+  background: var(--cc-accent-red);
+}
+
+.cc-event-log__row--warn {
+  border-color: color-mix(in srgb, var(--caret-amber) 55%, var(--caret-steel));
+}
+
+.cc-event-log__row--success {
+  border-color: color-mix(in oklch, var(--cc-accent-amber) 36%, var(--cc-border-unit));
+}
+
+.cc-event-log__row--error {
+  border-color: color-mix(in oklch, var(--cc-accent-red) 45%, var(--cc-border-unit));
+}
+
+/* Agent triage rail: in-flight (success token) and offline shell */
+.cc-event-log__row--success {
+  border-color: color-mix(
+    in oklch,
+    var(--status-success, var(--cc-accent-amber)) 28%,
+    var(--cc-border-unit)
+  );
+}
+
+.cc-event-log__row--offline {
+  opacity: 0.72;
+}
+
+.cc-event-log__offline-mark {
+  color: var(--cc-accent-fog);
+  font-weight: 500;
+}
+
+.cc-event-log__time {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: start;
+  padding-top: 1px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cc-accent-fog);
+  font-size: 9px;
+}
+
+.cc-event-log__agent {
+  grid-column: 3;
+  grid-row: 1;
+  font-weight: 600;
+  color: var(--cc-text-data);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cc-event-log__msg {
+  grid-column: 3;
+  grid-row: 2;
+  opacity: 0.88;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Log collapsed: compact scorefeed in map bottom-right. */
+.cc-scorefeed {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  z-index: 7;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(360px, calc(100% - 24px));
+}
+
+.cc-scorefeed__item {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: start;
+  column-gap: 8px;
+  row-gap: 3px;
+  width: 100%;
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 72%, transparent);
+  border-radius: 6px;
+  padding: 7px 9px;
+  /* Same void as the rail; light edge so rows stay scannable. */
+  background: color-mix(in oklch, var(--cc-border-unit) 8%, var(--cc-bg-deck));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--cc-text-data);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-scorefeed__item:hover {
+  border-color: color-mix(in oklch, var(--cc-accent-amber) 45%, var(--cc-border-unit));
+  background: color-mix(in oklch, var(--cc-accent-amber) 9%, var(--cc-bg-deck));
+}
+
+.cc-scorefeed__item:focus-visible {
+  outline: 2px solid var(--cc-accent-amber);
+  outline-offset: 1px;
+}
+
+.cc-scorefeed__thread {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-family: var(--cc-font-mono);
+  font-size: 9px;
+  color: var(--cc-text-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.3;
+}
+
+.cc-scorefeed__msg {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.35;
+  opacity: 0.9;
+}
+
+.cc-scorefeed__dot {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in oklch, var(--cc-text-label) 55%, transparent);
+}
+
+.cc-scorefeed__dot--info {
+  background: color-mix(in oklch, var(--cc-text-label) 55%, transparent);
+}
+
+.cc-scorefeed__dot--success {
+  background: color-mix(in oklch, var(--status-success) 62%, var(--cc-border-unit));
+}
+
+.cc-scorefeed__dot--warn {
+  background: var(--cc-accent-amber);
+}
+
+.cc-scorefeed__dot--error {
+  background: var(--cc-accent-red);
+}
+
+.cc-scorefeed__item--warn {
+  border-color: color-mix(in oklch, var(--cc-accent-amber) 36%, var(--cc-border-unit));
+}
+
+.cc-scorefeed__item--error {
+  border-color: color-mix(in oklch, var(--cc-accent-red) 38%, var(--cc-border-unit));
+}
+
+.app.reduced-transparency .cc-scorefeed__item {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: color-mix(in oklch, var(--cc-border-unit) 8%, var(--cc-bg-deck));
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .cc-scorefeed__item {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: color-mix(in oklch, var(--cc-border-unit) 8%, var(--cc-bg-deck));
+  }
+}
+
+/* Hotkey overlay */
+@keyframes cc-hotkey-panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.99);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.cc-hotkey-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  /* Hint that the dimmed area dismisses the sheet (panel resets cursor). */
+  cursor: pointer;
+  background: color-mix(
+    in oklch,
+    var(--cc-bg-deck) 52%,
+    color-mix(in oklch, var(--text-strong) 42%, var(--cc-map-void-tint) 58%) 48%
+  );
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  /* Thumb zone + clear map chrome; safe areas for notches. */
+  padding: max(var(--cc-map-rhythm-lg), env(safe-area-inset-top, 0px))
+    max(var(--cc-map-rhythm-lg), env(safe-area-inset-right, 0px))
+    max(
+      max(calc(var(--cc-map-rhythm-lg) * 2.5), var(--cc-map-footer-occupy)),
+      env(safe-area-inset-bottom, 0px)
+    )
+    max(var(--cc-map-rhythm-lg), env(safe-area-inset-left, 0px));
+}
+
+@container cc-deck (min-width: 640px) {
+  .cc-hotkey-overlay {
+    align-items: center;
+    padding: max(var(--cc-map-rhythm-lg), env(safe-area-inset-top, 0px))
+      max(var(--cc-map-rhythm-lg), env(safe-area-inset-right, 0px))
+      max(var(--cc-map-rhythm-lg), env(safe-area-inset-bottom, 0px))
+      max(var(--cc-map-rhythm-lg), env(safe-area-inset-left, 0px));
+  }
+}
+
+.cc-hotkey-overlay__panel {
+  cursor: default;
+  --cc-hotkey-panel-pad: calc(var(--cc-map-rhythm-lg) + var(--cc-map-rhythm-sm));
+  width: min(520px, 100%);
+  max-height: min(720px, 88svh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: var(--cc-hotkey-panel-pad) calc(var(--cc-map-rhythm-lg) + var(--cc-map-rhythm-md));
+  background: color-mix(in oklch, var(--surface-card-strong) 96%, var(--cc-map-void-tint));
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 86%, var(--border-accent) 8%);
+  border-radius: var(--cc-panel-squircle-r);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, var(--cc-border-unit) 24%, var(--border-accent) 3%),
+    0 8px 28px color-mix(in oklch, var(--text-strong) 10%, transparent);
+  animation: cc-hotkey-panel-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@container cc-deck (min-width: 640px) {
+  .cc-hotkey-overlay__panel {
+    width: min(520px, min(92cqw, 92vw));
+  }
+}
+
+.cc-hotkey-overlay__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--cc-map-rhythm-md);
+  flex-shrink: 0;
+  padding-bottom: var(--cc-map-rhythm-sm);
+  margin: 0 0 2px 0;
+  border-bottom: 1px solid color-mix(in oklch, var(--cc-border-unit) 64%, var(--border-accent) 4%);
+}
+
+.cc-hotkey-overlay__head {
+  font-family: var(--cc-font-display);
+  font-size: clamp(16px, calc(0.35cqw + 14px), 18px);
+  font-weight: 600;
+  margin: 0;
+  min-width: 0;
+  line-height: 1.2;
+  color: var(--text-accent, var(--cc-accent-amber));
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.cc-hotkey-overlay__body {
+  margin-top: var(--cc-map-rhythm-sm);
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cc-hotkey-overlay__section {
+  margin-top: calc(var(--cc-map-rhythm-md) + var(--cc-map-rhythm-sm));
+}
+
+.cc-hotkey-overlay__section:first-of-type {
+  margin-top: 0;
+  padding-top: 2px;
+}
+
+.cc-hotkey-overlay__section-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-family: var(--cc-font-mono);
+  font-size: clamp(10px, calc(0.2cqw + 9.5px), 11px);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in oklch, var(--cc-text-label) 90%, var(--border-accent) 10%);
+  margin: 0 0 var(--cc-map-rhythm-sm) 0;
+  padding: var(--cc-map-rhythm-xs) 0 var(--cc-map-rhythm-sm) 0;
+  border-bottom: 1px solid color-mix(in oklch, var(--cc-border-unit) 72%, var(--border-accent) 4%);
+  background: color-mix(in oklch, var(--surface-card-strong) 98%, var(--cc-map-void-tint));
+}
+
+.cc-hotkey-overlay__close {
+  flex-shrink: 0;
+  font-family: var(--cc-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: transparent;
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 78%, var(--border-accent) 5%);
+  border-radius: 6px;
+  color: var(--cc-text-label);
+  cursor: pointer;
+  min-width: 3.5rem;
+  min-height: 2rem;
+  padding: 0.35rem 0.6rem;
+  line-height: 1.1;
+  touch-action: manipulation;
+  transition: color 0.14s ease-out, border-color 0.14s ease-out, background-color 0.14s ease-out,
+    transform 0.12s ease-out;
+}
+
+.cc-hotkey-overlay__close:hover {
+  color: var(--text-accent, var(--cc-accent-amber));
+  border-color: color-mix(in oklch, var(--border-accent) 38%, var(--cc-border-unit));
+  background: color-mix(in oklch, var(--border-accent) 7%, transparent);
+}
+
+.cc-hotkey-overlay__close:active {
+  transform: scale(0.98);
+}
+
+.cc-hotkey-overlay__close:focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--border-accent) 48%, var(--cc-border-unit));
+  outline-offset: 2px;
+}
+
+.cc-hotkey-overlay__close:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (pointer: coarse) {
+  .cc-hotkey-overlay__close {
+    min-width: 48px;
+    min-height: 44px;
+    padding: 0.4rem 0.75rem;
+  }
+}
+
+.cc-hotkey-overlay__grid {
+  display: grid;
+  gap: var(--cc-map-rhythm-md);
+  margin: 0;
+}
+
+.cc-hotkey-overlay__row {
+  display: grid;
+  grid-template-columns: minmax(0, 128px) 1fr;
+  gap: calc(var(--cc-map-rhythm-md) + var(--cc-map-rhythm-xs));
+  align-items: start;
+}
+
+.cc-hotkey-overlay__row dt {
+  min-width: 0;
+}
+
+.cc-hotkey-overlay__row dd {
+  margin: 0;
+  font-family: var(--cc-font-body);
+  font-size: clamp(12px, calc(0.25cqw + 10.5px), 13px);
+  line-height: 1.45;
+  color: color-mix(in oklch, var(--cc-text-label) 92%, var(--cc-text-data) 8%);
+}
+
+.cc-hotkey-overlay__kbd {
+  display: inline-block;
+  max-width: 100%;
+  margin-left: 0;
+  word-break: break-word;
+  line-height: 1.35;
+  font-size: clamp(9px, calc(0.2cqw + 8.5px), 11px);
+  padding: 3px 6px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-hotkey-overlay__panel {
+    animation: none;
+  }
+
+  .cc-hotkey-overlay__close {
+    transition: none;
+  }
+
+  .cc-hotkey-overlay__close:active {
+    transform: none;
+  }
+}
+
+/* Tutorial */
+.cc-tutorial {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background: color-mix(in oklch, var(--text-strong) 34%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.cc-tutorial__card {
+  max-width: 420px;
+  padding: 22px;
+  border: 1px solid var(--cc-border-unit);
+  background: var(--cc-surface-unit);
+}
+
+.cc-tutorial__title {
+  font-family: var(--cc-font-display);
+  font-size: clamp(18px, 2.2vw, 22px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--cc-accent-amber);
+  margin-bottom: 14px;
+}
+
+.cc-tutorial__body {
+  font-size: 13px;
+  color: var(--cc-text-label);
+  line-height: 1.55;
+  letter-spacing: 0.01em;
+  margin-bottom: 16px;
+}
+
+.cc-tutorial__btn {
+  font-family: var(--cc-font-mono);
+  font-size: 12px;
+  padding: 8px 14px;
+  background: var(--cc-accent-amber);
+  color: var(--caret-void);
+  border: none;
+  cursor: pointer;
+}
+
+/* Right-click empty map — layout & workspace actions (F/R on keyboard; W/N for cycle / new thread). */
+.cc-map-pane-menu {
+  min-width: 208px;
+  padding: 4px 0;
+  background: color-mix(
+    in oklch,
+    var(--surface-card-strong) 96%,
+    var(--cc-map-void-tint, oklch(0.26 0.011 82))
+  );
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 70%, var(--border-accent) 3%);
+  border-radius: 3px;
+  box-shadow: 0 2px 14px color-mix(in oklch, var(--text-strong) 6%, transparent);
+}
+
+.cc-map-pane-menu--scroll {
+  max-height: min(70vh, 480px);
+  overflow-y: auto;
+}
+
+.cc-map-pane-menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  color: var(--cc-text-data);
+  cursor: pointer;
+  text-align: left;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}
+
+.cc-map-pane-menu__item:hover,
+.cc-map-pane-menu__item:focus-visible {
+  background: color-mix(in oklch, var(--cc-accent-amber) 9%, transparent);
+  outline: none;
+}
+
+.cc-map-pane-menu--workspace {
+  max-width: min(320px, 92vw);
+  max-height: min(420px, 70vh);
+  overflow: auto;
+  padding-top: 0;
+}
+
+.cc-map-pane-menu--thread {
+  max-width: min(280px, 92vw);
+  max-height: min(400px, 70vh);
+  overflow: auto;
+  padding-top: 0;
+}
+
+.cc-map-pane-menu__head {
+  padding: 9px 12px 6px;
+  font-family: var(--cc-font-display, system-ui, sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--cc-text-bright, var(--text-strong, #e8e4dc));
+  border-bottom: 1px solid color-mix(in oklch, var(--cc-border-unit) 55%, transparent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-map-pane-menu__sub {
+  padding: 8px 12px 4px;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--cc-accent-fog);
+  font-family: var(--cc-font-mono, ui-monospace, monospace);
+}
+
+.cc-map-pane-menu__item--thread {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-map-pane-menu__item--danger {
+  color: color-mix(in oklch, var(--status-error) 70%, var(--cc-text-data));
+}
+
+.cc-map-pane-menu__item--danger:hover,
+.cc-map-pane-menu__item--danger:focus-visible {
+  background: color-mix(in oklch, var(--status-error) 12%, transparent);
+}
+
+.cc-map-pane-menu__theme-yn {
+  flex-shrink: 0;
+  min-width: 2.75em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--cc-accent-fog);
+}
+
+.cc-map-pane-menu__sep {
+  height: 1px;
+  margin: 4px 0;
+  background: color-mix(in oklch, var(--cc-border-unit) 55%, transparent);
+  border: none;
+  padding: 0;
+  pointer-events: none;
+}
+
+.cc-map-pane-menu__details {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.cc-map-pane-menu__summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 8px 12px;
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--cc-text-label);
+  user-select: none;
+}
+
+.cc-map-pane-menu__summary::-webkit-details-marker {
+  display: none;
+}
+
+.cc-map-pane-menu__details[open] .cc-map-pane-menu__summary {
+  color: var(--cc-text-data);
+}
+
+.cc-map-toolbar__debug {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cc-map-toolbar__debug.is-active {
+  color: var(--cc-accent-amber);
+  background: color-mix(in oklch, var(--cc-accent-amber) 11%, transparent);
+}
+
+.cc-map-toolbar__debug--alert:not(.is-active) {
+  color: color-mix(in oklch, var(--cc-text-muted) 70%, var(--cc-accent-amber) 30%);
+}
+
+/* —— Container-responsive map chrome (narrow deck / small windows) —— */
+@container cc-deck (max-width: 720px) {
+  .cc-deck {
+    --cc-command-bar-stack: clamp(80px, 20cqh, 160px);
+  }
+
+  /* Island: top-centered; no separate map title strip */
+  .cc-deck-island {
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    max-width: calc(100% - 16px);
+    width: min(100% - 16px, 640px);
+  }
+
+  .cc-deck-island__lane {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .cc-deck-island__lane:not(:has(.cc-deck-island__activity:not(:empty))) .cc-deck-island__actions {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .cc-island-log__text {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .cc-island-log__thread {
+    max-width: min(9ch, 36%);
+  }
+
+  .cc-deck-island__action-strip button {
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: clamp(9px, 2.2cqw, 10px);
+    touch-action: manipulation;
+  }
+
+  .cc-event-log-resizer {
+    display: none;
+  }
+
+  .cc-event-log {
+    position: absolute;
+    top: auto;
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: none;
+    flex: none;
+    align-self: auto;
+    margin-top: 0;
+    margin-bottom: 0;
+    /* Opaque void over the map (wide layout uses transparent rail; sheet stacks on the canvas). */
+    background: var(--cc-bg-deck);
+    /* Without a definite height, bottom-sheet flex children only grow to content — fill to cap. */
+    height: min(36cqh, 280px);
+    max-height: min(36cqh, 280px);
+    bottom: 0;
+    border-left: none;
+    border-top: 1px solid var(--cc-border-unit);
+    border-radius: var(--cc-panel-squircle-r) var(--cc-panel-squircle-r) 0 0;
+    box-shadow: 0 -8px 28px color-mix(in oklch, var(--text-strong) 8%, transparent);
+  }
+
+  .cc-event-log__list {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .cc-event-log__head,
+  .cc-tree-panel__head {
+    min-height: 48px;
+    padding: 10px 12px;
+  }
+
+  .cc-event-log__collapse {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 12px;
+    touch-action: manipulation;
+  }
+
+  .cc-event-log__row {
+    min-height: 48px;
+    padding: 10px 10px;
+  }
+
+  .cc-deck-island .cc-command-bar {
+    padding: var(--cc-map-rhythm-md, 8px) var(--cc-map-rhythm-lg, 12px) var(--cc-map-rhythm-md, 8px);
+  }
+
+  .cc-deck-island .cc-command-bar__row {
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+
+  .cc-deck-island .cc-command-bar__row--identity .cc-command-bar__readout,
+  .cc-deck-island .cc-command-bar__row--alert .cc-command-bar__readout {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+
+  .cc-deck-island .cc-command-bar__row--identity .cc-command-bar__context {
+    gap: var(--cc-map-rhythm-sm, 8px);
+  }
+
+  .cc-deck-island .cc-command-bar__subline {
+    column-gap: var(--cc-map-rhythm-sm, 6px);
+  }
+
+  .cc-deck-island .cc-command-bar__row--identity .cc-command-bar__context,
+  .cc-deck-island .cc-command-bar__row--alert .cc-command-bar__context {
+    font-size: clamp(10px, 2.6cqw, 11px);
+  }
+
+  .cc-deck-island .cc-command-bar__actions:not(.cc-command-bar__actions--lone) {
+    width: 100%;
+    justify-content: stretch;
+    flex-wrap: wrap;
+    gap: var(--cc-map-rhythm-sm, 6px);
+    padding: var(--cc-map-rhythm-xs, 4px);
+  }
+
+  .cc-deck-island .cc-command-bar__actions--lone {
+    width: auto;
+    align-self: center;
+  }
+
+  .cc-deck-island .cc-cmd-btn + .cc-cmd-btn {
+    box-shadow: none;
+  }
+
+  .cc-deck-island .cc-cmd-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    flex: 1 1 44%;
+    font-size: clamp(11px, 2.8cqw, 12px);
+    touch-action: manipulation;
+    border: 1px solid var(--cc-border-unit);
+  }
+
+  .cc-deck-island .cc-command-bar__actions--lone .cc-cmd-btn.cc-cmd-btn--sentence {
+    flex: 0 1 auto;
+    min-width: min(160px, 46%);
+  }
+
+  .cc-flow-wrap .cc-map-flow-controls .react-flow__controls-button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+@container cc-deck (max-width: 480px) {
+  .cc-deck-island__strip--with-command {
+    flex-direction: column;
+    align-items: stretch;
+    column-gap: 0;
+    row-gap: 0;
+  }
+
+  .cc-deck-island__strip--with-command .cc-deck-island__lane {
+    border-bottom: 1px solid
+      var(--ds-border-subtle, color-mix(in oklch, var(--cc-border-unit) 50%, transparent));
+  }
+
+  .cc-deck-island__strip--with-command > .cc-command-bar {
+    border-inline-start: none;
+    border-top: 1px solid
+      var(--ds-border-subtle, color-mix(in oklch, var(--cc-border-unit) 50%, transparent));
+    margin-inline-start: 0;
+    padding-inline-start: calc(var(--cc-map-rhythm-md, 8px) + 2px);
+  }
+
+  .cc-deck-island__action-strip {
+    flex: 1 1 auto;
+    justify-content: stretch;
+  }
+
+  .cc-deck-island__action-strip button {
+    min-height: 40px;
+    flex: 1 1 auto;
+    touch-action: manipulation;
+  }
+
+  .cc-deck-island .cc-cmd-btn {
+    flex: 1 1 100%;
+  }
+
+  .cc-hotkey-overlay__row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .cc-hotkey-overlay__panel {
+    --cc-hotkey-panel-pad: 16px;
+    width: min(520px, 100%);
+    padding: 16px 18px;
+  }
+}
+
+@media (pointer: coarse) {
+  @container cc-deck (max-width: 900px) {
+    .cc-deck-island__action-strip button {
+      min-height: 44px;
+    }
+  }
+}
+
+/* Command palette (⌘K) */
+.cc-command-palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  cursor: pointer;
+  background: color-mix(
+    in oklch,
+    var(--cc-bg-deck) 52%,
+    color-mix(in oklch, var(--text-strong) 42%, var(--cc-map-void-tint) 58%) 48%
+  );
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: max(var(--cc-map-rhythm-lg), env(safe-area-inset-top, 0px))
+    max(var(--cc-map-rhythm-lg), env(safe-area-inset-right, 0px))
+    max(var(--cc-map-rhythm-lg), env(safe-area-inset-bottom, 0px))
+    max(var(--cc-map-rhythm-lg), env(safe-area-inset-left, 0px));
+  padding-top: max(calc(var(--cc-map-rhythm-lg) * 2), env(safe-area-inset-top, 0px));
+}
+
+@container cc-deck (min-width: 640px) {
+  .cc-command-palette-backdrop {
+    align-items: center;
+    padding-top: max(var(--cc-map-rhythm-lg), env(safe-area-inset-top, 0px));
+  }
+}
+
+.cc-command-palette {
+  cursor: default;
+  width: min(560px, 100%);
+  max-height: min(85vh, 720px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: var(--cc-map-rhythm-md) calc(var(--cc-map-rhythm-lg) + var(--cc-map-rhythm-sm));
+  padding-bottom: var(--cc-map-rhythm-sm);
+  background: color-mix(in oklch, var(--surface-card-strong) 96%, var(--cc-map-void-tint));
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 86%, var(--border-accent) 8%);
+  border-radius: var(--cc-panel-squircle-r);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, var(--cc-border-unit) 24%, var(--border-accent) 3%),
+    0 12px 40px color-mix(in oklch, var(--text-strong) 12%, transparent);
+  animation: cc-hotkey-panel-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-command-palette__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--cc-map-rhythm-md);
+  flex-shrink: 0;
+  padding-bottom: var(--cc-map-rhythm-sm);
+  border-bottom: 1px solid color-mix(in oklch, var(--cc-border-unit) 64%, var(--border-accent) 4%);
+}
+
+.cc-command-palette__title {
+  font-size: clamp(15px, calc(0.35cqw + 13px), 17px);
+  font-weight: 600;
+  margin: 0;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-accent, var(--cc-accent-amber));
+}
+
+.cc-command-palette__hint {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: color-mix(in oklch, var(--cc-text-label) 88%, var(--border-accent) 8%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cc-map-rhythm-xs);
+  justify-content: flex-end;
+}
+
+.cc-command-palette__search {
+  flex-shrink: 0;
+  margin-top: var(--cc-map-rhythm-sm);
+  width: 100%;
+  box-sizing: border-box;
+  padding: calc(var(--cc-map-rhythm-sm) + 2px) calc(var(--cc-map-rhythm-md) + 2px);
+  font-size: clamp(13px, calc(0.22cqw + 12px), 14px);
+  line-height: 1.35;
+  color: var(--cc-text-data);
+  background: color-mix(in oklch, var(--cc-surface-unit, var(--surface-card-strong)) 88%, transparent);
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 78%, var(--border-accent) 5%);
+  border-radius: max(var(--cc-map-rhythm-sm), 8px);
+  outline: none;
+}
+
+.cc-command-palette__search::placeholder {
+  color: color-mix(in oklch, var(--cc-text-label) 72%, transparent);
+}
+
+.cc-command-palette__search:focus-visible {
+  border-color: color-mix(in oklch, var(--border-accent) 42%, var(--cc-border-unit));
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--border-accent) 18%, transparent);
+}
+
+.cc-command-palette__list {
+  flex: 1 1 auto;
+  min-height: min(120px, 28vh);
+  max-height: 40vh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: var(--cc-map-rhythm-sm);
+  padding-right: var(--cc-map-rhythm-xs);
+}
+
+.cc-command-palette__empty {
+  margin: var(--cc-map-rhythm-md) 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--cc-text-label);
+}
+
+.cc-command-palette__group-chunk {
+  margin-bottom: var(--cc-map-rhythm-xs);
+}
+
+.cc-command-palette__group-label {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-size: clamp(10px, calc(0.2cqw + 9.5px), 11px);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in oklch, var(--cc-text-label) 90%, var(--border-accent) 10%);
+  padding: var(--cc-map-rhythm-sm) 0 var(--cc-map-rhythm-xs);
+  margin: 0;
+  background: color-mix(in oklch, var(--surface-card-strong) 96%, var(--cc-map-void-tint));
+  border-bottom: 1px solid color-mix(in oklch, var(--cc-border-unit) 50%, transparent);
+}
+
+.cc-command-palette__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cc-map-rhythm-md);
+  width: 100%;
+  text-align: left;
+  padding: var(--cc-map-rhythm-sm) calc(var(--cc-map-rhythm-sm) + 2px);
+  margin: var(--cc-map-rhythm-xs) 0;
+  border: none;
+  border-radius: max(var(--cc-map-rhythm-sm), 6px);
+  background: transparent;
+  color: var(--cc-text-data);
+  cursor: pointer;
+  font: inherit;
+  min-height: 2.25rem;
+  transition:
+    background-color 0.12s ease-out,
+    color 0.12s ease-out;
+}
+
+.cc-command-palette__row:hover,
+.cc-command-palette__row.is-active {
+  background: color-mix(in oklch, var(--border-accent) 9%, var(--cc-surface-unit, transparent));
+  color: var(--cc-text-data);
+}
+
+.cc-command-palette__row:focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--border-accent) 48%, var(--cc-border-unit));
+  outline-offset: 1px;
+}
+
+.cc-command-palette__row-meta {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--cc-map-rhythm-sm);
+}
+
+.cc-command-palette__current-badge {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: color-mix(in oklch, var(--cc-text-label) 88%, var(--border-accent) 12%);
+  background: color-mix(in oklch, var(--border-accent) 8%, transparent);
+  border: 1px solid color-mix(in oklch, var(--cc-border-unit) 55%, var(--border-accent) 12%);
+  white-space: nowrap;
+}
+
+.cc-command-palette__row-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cc-map-rhythm-xs);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.cc-command-palette__row-title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.cc-command-palette__row-sub {
+  font-size: 11px;
+  line-height: 1.35;
+  color: color-mix(in oklch, var(--cc-text-label) 92%, var(--cc-text-data) 8%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.cc-command-palette__row-kbd {
+  flex-shrink: 0;
+  font-size: 10px;
+  opacity: 0.92;
+}
+
+.cc-command-palette__legend {
+  flex-shrink: 0;
+  margin-top: var(--cc-map-rhythm-sm);
+  padding-top: var(--cc-map-rhythm-sm);
+  border-top: 1px solid color-mix(in oklch, var(--cc-border-unit) 64%, var(--border-accent) 4%);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cc-command-palette__legend-toggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.15rem 0 0.25rem 0;
+  background: none;
+  border: none;
+  color: color-mix(in oklch, var(--cc-text-label) 92%, var(--cc-text-data) 8%);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 0.3rem;
+}
+
+.cc-command-palette__legend-toggle:hover {
+  color: color-mix(in oklch, var(--cc-text-label) 98%, var(--cc-text-data) 2%);
+}
+
+.cc-command-palette__legend-toggle:focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--cc-focus-ring) 90%, var(--cc-text-label) 10%);
+  outline-offset: 2px;
+}
+
+.cc-command-palette__legend-chevron {
+  display: inline-block;
+  width: 1em;
+  flex-shrink: 0;
+  font-size: 0.65rem;
+  line-height: 1;
+  opacity: 0.8;
+  transform: rotate(0deg);
+  transform-origin: 45% 50%;
+  transition: transform 0.15s ease;
+}
+
+.cc-command-palette__legend-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-command-palette__legend-chevron {
+    transition: none;
+  }
+}
+
+.cc-command-palette__legend-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: min(28vh, 240px);
+  margin-top: 0.2rem;
+}
+
+.cc-command-palette__legend-panel[hidden] {
+  display: none;
+}
+
+.cc-command-palette__legend-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: var(--cc-map-rhythm-xs);
+}
+
+.cc-command-palette__legend-section {
+  margin-top: var(--cc-map-rhythm-sm);
+}
+
+.cc-command-palette__legend-section:first-child {
+  margin-top: 0;
+}
+
+.cc-command-palette__legend-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  margin: 0 0 var(--cc-map-rhythm-sm) 0;
+  color: color-mix(in oklch, var(--cc-text-label) 94%, var(--border-accent) 6%);
+}
+
+.cc-command-palette__legend-grid {
+  display: grid;
+  gap: var(--cc-map-rhythm-sm);
+  margin: 0;
+}
+
+.cc-command-palette__legend-kbd-col {
+  min-width: 0;
+}
+
+.cc-command-palette__legend-row {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) 1fr;
+  gap: var(--cc-map-rhythm-sm);
+  align-items: start;
+}
+
+.cc-command-palette__legend-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: color-mix(in oklch, var(--cc-text-label) 92%, var(--cc-text-data) 8%);
+}
+
+.cc-command-palette__legend-kbd {
+  display: inline-block;
+  max-width: 100%;
+  font-size: 9px;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.cc-command-palette__legend-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-map-rhythm-xs);
+  padding: var(--cc-map-rhythm-xs) 0 var(--cc-map-rhythm-xs) 0;
+}
+
+.cc-command-palette__legend-status-pair {
+  display: grid;
+  grid-template-columns: 3.25rem 1fr;
+  gap: 0.4rem 0.55rem;
+  align-items: baseline;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.cc-command-palette__legend-status-chip {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: color-mix(in oklch, var(--cc-text-label) 88%, var(--cc-text-data) 12%);
+  white-space: nowrap;
+}
+
+.cc-command-palette__legend-status-meaning {
+  color: color-mix(in oklch, var(--cc-text-label) 90%, var(--cc-text-data) 10%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-command-palette {
+    animation: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .cc-command-palette__row {
+    min-height: 44px;
+    padding-block: var(--cc-map-rhythm-md);
+  }
+}
+
+@media (max-width: 520px) {
+  .cc-command-palette__legend-row {
+    grid-template-columns: 1fr;
+    gap: var(--cc-map-rhythm-xs);
+  }
+
+  .cc-command-palette__header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cc-command-palette__hint {
+    justify-content: flex-start;
+  }
+}

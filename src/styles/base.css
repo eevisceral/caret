@@ -1,0 +1,215 @@
+@import "./brand-tokens.css";
+@import "./ds-tokens.css";
+
+:root {
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  background-color: transparent;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: light dark;
+
+  --ui-font-family: var(--font-sans);
+  --code-font-family: var(--font-mono);
+  --code-font-size: 11px;
+  --code-font-weight: 400;
+  --code-line-height: 1.28;
+  --titlebar-inset-left: 24px;
+  --titlebar-height: 24px;
+  --titlebar-toggle-size: 28px;
+  --titlebar-toggle-offset: 4px;
+  --titlebar-collapsed-left-extra: 14px;
+  --titlebar-toggle-title-offset: -6px;
+  --titlebar-toggle-side-gap: 12px;
+  --topbar-compact-padding: 16px;
+  --tabbar-height: 56px;
+  --ui-scale: 1;
+
+  --text: var(--text-primary);
+  --text-primary: var(--caret-cream);
+  --text-strong: var(--caret-white);
+  --text-emphasis: color-mix(in srgb, var(--caret-cream) 92%, var(--caret-white));
+  --text-stronger: color-mix(in srgb, var(--caret-cream) 88%, transparent);
+  --text-quiet: color-mix(in srgb, var(--caret-cream) 78%, transparent);
+  --text-muted: color-mix(in srgb, var(--caret-ghost) 92%, var(--caret-cream));
+  --text-subtle: color-mix(in srgb, var(--caret-ghost) 78%, var(--caret-cream));
+  --text-faint: color-mix(in srgb, var(--caret-ghost) 65%, transparent);
+  --text-fainter: color-mix(in srgb, var(--caret-muted) 85%, transparent);
+  --text-dim: color-mix(in srgb, var(--caret-muted) 70%, transparent);
+
+  --surface-sidebar: color-mix(in srgb, var(--caret-navy) 78%, transparent);
+  --surface-sidebar-opaque: var(--caret-navy);
+  --surface-topbar: color-mix(in srgb, var(--caret-navy) 82%, transparent);
+  --surface-right-panel: color-mix(in srgb, var(--caret-navy) 76%, transparent);
+  --surface-composer: color-mix(in srgb, var(--caret-charcoal) 80%, transparent);
+  --surface-messages: color-mix(in srgb, var(--caret-void) 82%, var(--caret-navy));
+  --surface-card: color-mix(in srgb, var(--caret-white) 5%, transparent);
+  --surface-card-strong: color-mix(in srgb, var(--caret-white) 11%, transparent);
+  --surface-card-muted: color-mix(in srgb, var(--caret-white) 7%, transparent);
+  --surface-item: color-mix(in srgb, var(--caret-white) 3%, transparent);
+  --surface-control: color-mix(in srgb, var(--caret-white) 9%, transparent);
+  --surface-control-hover: color-mix(in srgb, var(--caret-white) 14%, transparent);
+  --surface-control-disabled: color-mix(in srgb, var(--caret-white) 4%, transparent);
+  --surface-hover: color-mix(in srgb, var(--caret-white) 6%, transparent);
+  --surface-active: color-mix(in srgb, var(--caret-cyan) 16%, transparent);
+  --surface-approval: color-mix(in srgb, var(--caret-charcoal) 88%, transparent);
+  --surface-debug: color-mix(in srgb, var(--caret-charcoal) 85%, transparent);
+  --surface-command: color-mix(in srgb, var(--caret-void) 75%, var(--caret-navy));
+  --surface-diff-card: color-mix(in srgb, var(--caret-charcoal) 72%, transparent);
+  --surface-bubble: color-mix(in srgb, var(--caret-white) 12%, transparent);
+  --surface-bubble-user: color-mix(in srgb, var(--caret-amber) 30%, transparent);
+  --surface-context-core: color-mix(in srgb, var(--caret-navy) 94%, transparent);
+  --surface-popover: color-mix(in srgb, var(--caret-navy) 98%, transparent);
+
+  --surface-review: color-mix(in srgb, var(--caret-red) 12%, transparent);
+  --border-review: color-mix(in srgb, var(--caret-red) 38%, transparent);
+  --surface-review-active: color-mix(in srgb, var(--caret-red) 18%, transparent);
+  --text-review-active: color-mix(in srgb, var(--caret-cream) 88%, var(--caret-red));
+  --surface-review-done: color-mix(in srgb, var(--caret-cyan) 14%, transparent);
+  --text-review-done: color-mix(in srgb, var(--caret-cyan) 75%, var(--caret-cream));
+
+  --border-subtle: color-mix(in srgb, var(--caret-steel) 42%, transparent);
+  --border-muted: color-mix(in srgb, var(--caret-steel) 32%, transparent);
+  --border-strong: color-mix(in srgb, var(--caret-steel) 62%, transparent);
+  --border-stronger: color-mix(in srgb, var(--caret-steel) 72%, transparent);
+  --border-quiet: color-mix(in srgb, var(--caret-steel) 78%, transparent);
+  --border-accent: color-mix(in srgb, var(--caret-amber) 72%, transparent);
+  --border-accent-soft: color-mix(in srgb, var(--caret-amber) 38%, transparent);
+  --text-accent: color-mix(in srgb, var(--caret-amber) 82%, var(--caret-cream));
+  --shadow-accent: color-mix(in srgb, var(--caret-amber) 24%, transparent);
+  --message-link-color: color-mix(in srgb, var(--caret-cyan) 88%, white);
+
+  --status-success: oklch(58% 0.09 150);
+  --status-warning: color-mix(in srgb, var(--caret-amber) 90%, white);
+  --status-error: color-mix(in srgb, var(--caret-red) 88%, white);
+  --status-unknown: color-mix(in srgb, var(--caret-ghost) 50%, transparent);
+
+  --select-caret: color-mix(in srgb, var(--caret-cream) 62%, transparent);
+  /* Native <select> system — composer thread dock, agent bar, config popover */
+  --ds-picker-caret: var(--select-caret);
+  --ds-picker-surface: var(--surface-card);
+  --ds-picker-border: var(--ds-border-subtle, var(--border-subtle));
+  --ds-picker-radius: 5px;
+  --ds-picker-radius-inline: 2px;
+  --ds-picker-focus-outline: 1px solid color-mix(in oklch, var(--caret-amber) 45%, transparent);
+  --ds-picker-focus-outline-strong: 2px solid
+    color-mix(in oklch, var(--caret-amber) 50%, var(--ds-border-subtle, var(--border-subtle)) 50%);
+  --ds-picker-focus-offset: 1px;
+  --ds-picker-hover-border: color-mix(
+    in oklch,
+    var(--ds-border-subtle, var(--border-subtle)) 75%,
+    var(--text-muted) 25%
+  );
+
+  --thread-status-processing: oklch(68% 0.04 80);
+  --thread-status-reviewing: oklch(64% 0.038 95);
+  --thread-status-unread: oklch(62% 0.035 100);
+  --thread-status-ready: oklch(66% 0.038 110);
+
+  --text-danger: color-mix(in srgb, var(--caret-red) 88%, var(--caret-cream));
+  /* Shared panel/sheet tokens; themes.light/dark override with full OKLch grain */
+  --surface-1: var(--surface-messages);
+  --surface-raised: var(--surface-card);
+  --surface-muted: var(--surface-card-muted);
+  --surface-secondary: var(--surface-item);
+  --surface-quiet: var(--surface-messages);
+  --cm-border-default: var(--border-muted);
+  --cm-surface-panel: var(--surface-card);
+  --ring-focus: color-mix(in srgb, var(--caret-amber) 18%, transparent);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+#root {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.app {
+  height: 100vh;
+  display: grid;
+  grid-template-columns: var(--sidebar-width, 280px) 1fr;
+  background: transparent;
+  border-radius: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Home is full-width: no sidebar column (sidebar is not mounted). */
+.app.app--home {
+  grid-template-columns: 1fr;
+}
+
+/* Map-primary: single column; sidebar is an overlay drawer, not grid. */
+.app.app--map-primary {
+  grid-template-columns: 1fr;
+}
+
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--sidebar-width, 280px) - 4px);
+  width: 8px;
+  cursor: col-resize;
+  z-index: 3;
+}
+
+.sidebar-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+  background: var(--border-strong);
+  opacity: 0;
+  transition: opacity var(--ds-dur-fast) var(--ds-ease-out-soft);
+}
+
+.sidebar-resizer:hover::after {
+  opacity: 1;
+}
+
+.app.app--sidebar-rail-compact .sidebar-resizer {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .app {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+  }
+
+  /* Icon rail + compact sidebar: must stay a vertical column (header / list / footer). */
+  .sidebar.sidebar--compact {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .content {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar-resizer {
+    display: none;
+  }
+}

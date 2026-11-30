@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" role="presentation">
+  <defs>
+    <pattern id="cm-zone-hatch" width="8" height="8" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="8" x2="8" y2="0" stroke="rgba(255, 255, 255, 0.08)" stroke-width="0.35"/>
+      <line x1="0" y1="0" x2="8" y2="8" stroke="rgba(255, 255, 255, 0.05)" stroke-width="0.35"/>
+    </pattern>
+  </defs>
+  <rect width="64" height="64" fill="url(#cm-zone-hatch)"/>
+</svg>

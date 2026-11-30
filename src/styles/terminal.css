@@ -1,0 +1,373 @@
+.terminal-panel {
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-debug);
+  display: flex;
+  flex-direction: column;
+  grid-column: 1;
+  grid-row: 4;
+  height: var(--terminal-panel-height, 220px);
+  -webkit-app-region: no-drag;
+  /* Match `.debug-panel` so PTY chrome + canvas share one contract */
+  --terminal-background: color-mix(in oklch, var(--surface-debug) 92%, var(--text-strong) 4%);
+  --terminal-foreground: var(--text-stronger);
+  --terminal-cursor: var(--text-stronger);
+  --terminal-selection: color-mix(in oklch, var(--caret-cyan) 28%, transparent);
+  --terminal-border: color-mix(in oklch, var(--border-subtle) 80%, transparent);
+  --terminal-font-family: var(--code-font-family);
+}
+
+.terminal-panel-resizer {
+  height: 6px;
+  cursor: row-resize;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.terminal-panel-resizer::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: var(--border-strong);
+  opacity: 0.4;
+}
+
+.terminal-panel-resizer:hover::after {
+  opacity: 0.9;
+}
+
+.terminal-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 0 4px 0 6px;
+  font-size: 11px;
+  line-height: 1.2;
+  border-bottom: 1px solid color-mix(in oklch, var(--border-subtle) 55%, transparent);
+  background: transparent;
+}
+
+.terminal-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex: 1;
+  min-width: 0;
+  min-height: 1.5rem;
+  overflow-x: auto;
+  padding: 0;
+  scrollbar-width: thin;
+}
+
+.terminal-tab {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.terminal-tab-select {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  padding: 3px 0 3px 6px;
+  border-radius: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.terminal-tab-select:focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--caret-amber) 40%, var(--text-strong) 25%);
+  outline-offset: 1px;
+}
+
+.terminal-tab.active {
+  color: var(--text-stronger);
+  background: transparent;
+}
+
+.terminal-tab.active .terminal-tab-select {
+  color: var(--text-stronger);
+  font-weight: 500;
+}
+
+.terminal-tab-label {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.terminal-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  color: var(--text-faint);
+  border: none;
+  background: transparent;
+  padding: 0 4px 0 0;
+  min-width: 1.1rem;
+  border-radius: 0;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.terminal-tab-close:hover {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.terminal-tab-close:focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--caret-amber) 40%, var(--text-strong) 25%);
+  outline-offset: 1px;
+  opacity: 1;
+}
+
+.terminal-tab-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 2px 6px 2px 4px;
+  min-width: 1.5rem;
+  border-radius: 0;
+  line-height: 0;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.terminal-tab-add:hover {
+  color: var(--text-strong, var(--text-muted));
+  opacity: 1;
+}
+
+.terminal-tab-add:focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--caret-amber) 40%, var(--text-strong) 25%);
+  outline-offset: 1px;
+  opacity: 1;
+}
+
+.terminal-body {
+  position: relative;
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+/* Stack panes so inactive tabs still get real width/height (PTY resize matches the panel). */
+.terminal-body-pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.terminal-body-pane.terminal-body-pane--active {
+  visibility: visible;
+  pointer-events: auto;
+  z-index: 1;
+}
+
+.terminal-xterm-clip {
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  contain: layout;
+}
+
+.terminal-body > .terminal-shell {
+  flex: 1;
+  min-height: 0;
+}
+
+.terminal-shell {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+}
+
+.terminal-surface {
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  overflow: hidden;
+  background: var(--terminal-background);
+  border-top: 1px solid var(--terminal-border, color-mix(in oklch, var(--border-subtle) 80%, transparent));
+  box-sizing: border-box;
+}
+
+/*
+ * xterm.css sets .xterm-viewport { background-color: #000 } so the native scrollbar
+ * looks opaque on macOS. The custom scrollbar track is transparent, so that #000 reads
+ * as a full-height black bar unless the viewport matches the shell surface.
+ */
+.terminal-surface .xterm,
+.terminal-surface .xterm-screen {
+  background: var(--terminal-background) !important;
+  background-color: var(--terminal-background) !important;
+}
+
+.terminal-surface .xterm .xterm-viewport {
+  background-color: var(--terminal-background) !important;
+}
+
+/* xterm 6 sets `element.style.backgroundColor` from the parsed theme; if parsing failed it was #000.
+ * Keep the scrollable column aligned with the shell when CSS loads first or for extra safety. */
+.terminal-surface .xterm .xterm-scrollable-element {
+  background-color: var(--terminal-background) !important;
+}
+
+.terminal-surface .xterm {
+  height: 100%;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+}
+
+.terminal-surface .xterm-viewport {
+  height: 100% !important;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(
+      in oklch,
+      var(--text-muted) 38%,
+      var(--terminal-background) 62%
+    )
+    color-mix(
+      in oklch,
+      var(--terminal-background) 90%,
+      var(--text-strong) 5%
+    );
+}
+
+.terminal-surface .xterm-viewport::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.terminal-surface .xterm-viewport::-webkit-scrollbar-track {
+  background: color-mix(
+    in oklch,
+    var(--terminal-background) 88%,
+    var(--text-strong) 5%
+  );
+  border-radius: 4px;
+}
+
+.terminal-surface .xterm-viewport::-webkit-scrollbar-thumb {
+  background: color-mix(
+    in oklch,
+    var(--text-muted) 42%,
+    var(--terminal-background) 58%
+  );
+  border-radius: 4px;
+  border: 2px solid
+    color-mix(
+      in oklch,
+      var(--terminal-background) 92%,
+      var(--text-strong) 4%
+    );
+}
+
+.terminal-surface .xterm-viewport::-webkit-scrollbar-thumb:hover {
+  background: color-mix(
+    in oklch,
+    var(--text-muted) 52%,
+    var(--terminal-background) 48%
+  );
+}
+
+.terminal-surface .composition-view {
+  background: var(--terminal-background);
+  color: var(--terminal-foreground);
+}
+
+.terminal-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+  text-align: center;
+  font-size: 12px;
+  padding: 16px;
+}
+
+.terminal-status {
+  max-width: 280px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+
+/* Light: standalone `.terminal-panel` (if used outside debug) — match `debug.css` PTY contract */
+html[data-theme="light"] .terminal-panel {
+  --terminal-background: color-mix(
+    in oklch,
+    var(--surface-messages) 70%,
+    var(--surface-card-strong) 30%
+  );
+  --terminal-foreground: var(--text-primary);
+  --terminal-cursor: color-mix(
+    in oklch,
+    var(--text-strong) 70%,
+    var(--caret-amber-dim) 30%
+  );
+  --terminal-selection: color-mix(
+    in oklch,
+    var(--caret-amber) 10%,
+    var(--text-strong) 3%
+  );
+  --terminal-border: color-mix(
+    in oklch,
+    var(--border-subtle) 62%,
+    var(--text-muted) 5%
+  );
+}

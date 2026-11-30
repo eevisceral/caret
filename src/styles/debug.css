@@ -1,0 +1,390 @@
+/* Hidden via map toolbar / header control: keep DOM + PTY mounted, do not participate in layout. */
+.debug-panel.debug-panel--hidden {
+  display: none;
+}
+
+.debug-panel {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: min(50vh, 360px);
+  border-top: 1px solid color-mix(in oklch, var(--border-subtle) 85%, var(--text-muted) 8%);
+  background: var(--surface-debug);
+  -webkit-app-region: no-drag;
+  border-radius: 0;
+  overflow: hidden;
+  font-family: var(--cc-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  /* xterm: inherit from surface tokens (light + dark) */
+  --terminal-background: color-mix(in oklch, var(--surface-debug) 92%, var(--text-strong) 4%);
+  --terminal-foreground: var(--text-stronger);
+  --terminal-cursor: var(--text-stronger);
+  --terminal-selection: color-mix(in oklch, var(--caret-cyan) 28%, transparent);
+  --terminal-font-size: clamp(11px, 0.72rem, 14px);
+  --terminal-font-family: var(--cc-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  --terminal-border: color-mix(in oklch, var(--border-subtle) 80%, transparent);
+}
+
+/* Light: PTY well matches command-center / messages “chart paper” (warm ~82) — not a TV-black hole or gray slab */
+:root[data-theme="light"] .debug-panel {
+  --terminal-background: color-mix(
+    in oklch,
+    var(--surface-messages) 70%,
+    var(--surface-card-strong) 30%
+  );
+  --terminal-foreground: var(--text-primary);
+  --terminal-cursor: color-mix(
+    in oklch,
+    var(--text-strong) 70%,
+    var(--caret-amber-dim) 30%
+  );
+  --terminal-selection: color-mix(
+    in oklch,
+    var(--caret-amber) 10%,
+    var(--text-strong) 3%
+  );
+  --terminal-border: color-mix(in oklch, var(--border-subtle) 62%, var(--text-muted) 5%);
+}
+
+:root[data-theme="light"] .debug-panel .terminal-header {
+  background: transparent;
+  border-bottom-color: color-mix(
+    in oklch,
+    var(--border-subtle) 58%,
+    var(--text-muted) 4%
+  );
+}
+
+:root[data-theme="light"] .debug-panel .terminal-tab.active {
+  color: var(--text-primary);
+}
+
+/* Terminal view stacks PTY panes with position:absolute; they don’t add in-flow height, so
+ * without a floor the panel collapses to header + tab bar only. min-height makes flex:1
+ * children (.debug-panel__body → .terminal-body) get real space for xterm. */
+.debug-panel.debug-panel--terminal {
+  min-height: min(40vh, 400px);
+  max-height: min(55vh, 480px);
+}
+
+.debug-panel.debug-panel--log {
+  max-height: min(50vh, 360px);
+}
+
+.debug-header {
+  padding: 3px 6px 3px 8px;
+  font-size: 11px;
+  line-height: 1.25;
+  flex-shrink: 0;
+  border-bottom: 1px solid color-mix(in oklch, var(--border-subtle) 45%, transparent);
+  background: transparent;
+}
+
+.debug-header__main {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.debug-header__left {
+  min-width: 0;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.debug-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  gap: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.debug-view-toggle__btn {
+  font-size: 11px;
+  font-weight: 400;
+  font-family: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+  margin: 0;
+  padding: 2px 8px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-subtle, var(--text-muted));
+  cursor: pointer;
+  transition: color var(--ds-dur-fast) var(--ds-ease-out);
+}
+
+.debug-view-toggle__btn:hover:not(:disabled) {
+  color: var(--text-muted);
+  box-shadow: none;
+}
+
+.debug-view-toggle__btn.is-active {
+  color: var(--text-strong, var(--text-muted));
+  font-weight: 500;
+  box-shadow: none;
+}
+
+/* Match global `button` chrome — keep this row minimal. */
+.debug-view-toggle__btn:hover {
+  box-shadow: none;
+}
+
+.debug-view-toggle__btn:focus-visible {
+  outline: 1px solid color-mix(in oklch, var(--border-subtle) 70%, var(--text-muted) 10%);
+  outline-offset: 2px;
+}
+
+.debug-view-toggle__btn + .debug-view-toggle__btn {
+  margin-left: 2px;
+}
+
+.debug-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-strong, var(--text-muted));
+}
+
+.debug-title__count {
+  min-width: 1.25em;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
+  border-radius: 0;
+  border: 1px solid color-mix(in oklch, var(--border-subtle) 80%, transparent);
+  background: color-mix(in oklch, var(--surface-control) 88%, transparent);
+  color: var(--text-muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.debug-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  justify-self: end;
+  width: 100%;
+  gap: 4px;
+  min-width: 0;
+}
+
+.debug-actions__log-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.debug-actions__log-pair.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.debug-panel__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 22px;
+  padding: 2px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  color: var(--text-faint, var(--text-subtle));
+}
+
+/* Quieter than global `.ghost`: no strong frame; recede until hover. */
+.debug-panel__icon-btn.ghost {
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+
+/* Match small tool-style controls: no lift shadow from global `button:hover`. */
+.debug-panel__icon-btn:hover:not(:disabled) {
+  color: var(--text-muted);
+  background: color-mix(in oklch, var(--text-strong) 5%, transparent);
+  border-color: color-mix(in oklch, var(--border-subtle) 32%, transparent);
+  box-shadow: none;
+}
+
+.debug-panel__icon-btn:focus-visible {
+  outline: 1px solid color-mix(in oklch, var(--border-subtle) 55%, transparent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.debug-panel__icon-btn:disabled {
+  opacity: 0.35;
+}
+
+.debug-panel__icon {
+  display: block;
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  color: inherit;
+}
+
+/* One light stroke for every icon (paths + rects) so copy / trash / close match. */
+.debug-panel__icon path,
+.debug-panel__icon rect {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.debug-panel__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.debug-panel-terminal-wrap {
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.debug-panel .terminal-header {
+  background: transparent;
+  border-bottom: 1px solid color-mix(in oklch, var(--border-subtle) 50%, transparent);
+}
+
+.debug-terminal-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.debug-terminal-view--needs-workspace {
+  flex: 1 1 auto;
+  min-height: 88px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.debug-terminal-view__empty-hint {
+  margin: 0;
+  max-width: 22rem;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.debug-terminal-view__empty {
+  flex: 1 1 auto;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.debug-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+}
+
+.debug-empty {
+  font-size: 12px;
+  color: var(--text-faint);
+  padding: 12px 12px 16px;
+}
+
+.debug-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid color-mix(in oklch, var(--border-subtle) 55%, transparent);
+}
+
+.debug-row:last-child {
+  border-bottom: none;
+}
+
+.debug-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  align-items: baseline;
+}
+
+.debug-source {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 0;
+  border: 1px solid color-mix(in oklch, var(--border-subtle) 75%, transparent);
+  background: color-mix(in oklch, var(--surface-control) 85%, transparent);
+}
+
+.debug-source.error {
+  background: rgba(255, 107, 107, 0.2);
+  color: #ff9b9b;
+}
+
+.debug-source.stderr {
+  background: rgba(255, 196, 96, 0.2);
+  color: #ffcf80;
+}
+
+.debug-payload {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-stronger);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+}
+
+.debug-label {
+  font-weight: 600;
+  color: var(--text-strong, var(--text-muted));
+}

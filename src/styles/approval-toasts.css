@@ -1,0 +1,135 @@
+.approval-toasts {
+  position: absolute;
+  top: 36px;
+  right: 20px;
+  width: min(380px, calc(100vw - 40px));
+  display: grid;
+  gap: 12px;
+  z-index: 5;
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+}
+
+.approval-toast {
+  background: var(--surface-context-core);
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  padding: 12px;
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.25);
+  pointer-events: auto;
+  animation: approval-toast-in var(--ds-dur-fast) var(--ds-ease-out) both;
+  max-width: 100%;
+}
+
+.approval-toast-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.approval-toast-header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.approval-toast-title {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+}
+
+.approval-toast-headline {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-muted);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.approval-toast-workspace {
+  font-size: 12px;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.approval-toast-summary {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.approval-toast-details {
+  margin: 0 0 10px;
+  border-radius: 8px;
+  background: var(--surface-card-muted);
+  border: 1px solid
+    color-mix(in oklch, var(--border-subtle) 60%, transparent);
+}
+
+.approval-toast-details-summary {
+  list-style: none;
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-subtle);
+  cursor: pointer;
+  user-select: none;
+}
+
+.approval-toast-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.approval-toast-details[open] .approval-toast-details-summary {
+  border-bottom: 1px solid
+    color-mix(in oklch, var(--border-subtle) 50%, transparent);
+}
+
+.approval-toast-details-pre {
+  margin: 0;
+  max-height: 120px;
+  overflow: auto;
+  padding: 8px 10px 10px;
+  font-family: "SF Mono", Menlo, monospace;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text-faint);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.approval-toast-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+@keyframes approval-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 960px) {
+  .approval-toasts {
+    top: auto;
+    bottom: 96px;
+    right: 50%;
+    transform: translateX(50%);
+  }
+}
