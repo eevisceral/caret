@@ -1912,13 +1912,13 @@ async fn git_stage(
         let path = repo_relative_path(&path)?.to_string();
         let full = workdir.join(&path);
         if full.is_file() {
-            index.add_path(PathBuf::from(&path).as_path()).map_err(|e| {
-                format!("failed to stage {}: {}", path, e)
-            })?;
+            index
+                .add_path(PathBuf::from(&path).as_path())
+                .map_err(|e| format!("failed to stage {}: {}", path, e))?;
         } else {
-            index.remove_path(PathBuf::from(&path).as_path()).map_err(|e| {
-                format!("failed to stage deletion of {}: {}", path, e)
-            })?;
+            index
+                .remove_path(PathBuf::from(&path).as_path())
+                .map_err(|e| format!("failed to stage deletion of {}: {}", path, e))?;
         }
     }
 
@@ -1989,7 +1989,11 @@ async fn git_discard(
 
 /// Restore one path to HEAD in the index and the working tree.
 /// A path that is not in HEAD is removed.
-fn discard_worktree_path(repo: &Repository, workdir: &std::path::Path, path: &str) -> Result<(), String> {
+fn discard_worktree_path(
+    repo: &Repository,
+    workdir: &std::path::Path,
+    path: &str,
+) -> Result<(), String> {
     let path = repo_relative_path(path)?;
     let head_tree = repo.head().ok().and_then(|head| head.peel_to_tree().ok());
     let in_head = head_tree
@@ -2172,8 +2176,7 @@ fn integrate_fetched_branch(
     let mut index = repo.index().map_err(|e| e.to_string())?;
     if index.has_conflicts() {
         return Err(
-            "Merge has conflicts. Resolve them in the working tree, then commit."
-                .to_string(),
+            "Merge has conflicts. Resolve them in the working tree, then commit.".to_string(),
         );
     }
     let tree_id = index.write_tree().map_err(|e| e.to_string())?;
