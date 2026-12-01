@@ -1417,6 +1417,7 @@ function CursorAppShell() {
       gitLogLoadingMore,
       loadMoreGitLog,
       gitRemoteUrl,
+      gitRemoteError,
       refreshGitLog,
       refreshGitStatus,
     ],

@@ -1330,6 +1330,10 @@ export function useThreads({
   const stopRequestedRef = useRef(new Set<string>());
   /** Ignore a late `turn-started` for a thread the user already stopped. */
   const stoppedThreadsRef = useRef(new Set<string>());
+  const threadStatusRef = useRef(state.threadStatusById);
+  threadStatusRef.current = state.threadStatusById;
+  const activeTurnIdRef = useRef(state.activeTurnIdByThread);
+  activeTurnIdRef.current = state.activeTurnIdByThread;
 
   const activeItems = useMemo(
     () => (activeThreadId ? state.itemsByThread[activeThreadId] ?? [] : []),
@@ -2239,8 +2243,8 @@ export function useThreads({
     if (!activeWorkspace || !activeThreadId) {
       return;
     }
-    const activeTurnId = state.activeTurnIdByThread[activeThreadId] ?? "";
-    const isProcessing = state.threadStatusById[activeThreadId]?.isProcessing ?? false;
+    const activeTurnId = activeTurnIdRef.current[activeThreadId] ?? "";
+    const isProcessing = threadStatusRef.current[activeThreadId]?.isProcessing ?? false;
     if (!activeTurnId && !isProcessing) {
       return;
     }
@@ -2298,7 +2302,7 @@ export function useThreads({
         payload: message,
       });
     }
-  }, [activeThreadId, activeWorkspace, onDebug, state.activeTurnIdByThread]);
+  }, [activeThreadId, activeWorkspace, onDebug]);
 
   const startReview = useCallback(
     async (text: string) => {

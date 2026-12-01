@@ -1047,35 +1047,64 @@ async fn turn_interrupt(
     Ok(json!({"success": true}))
 }
 
-fn review_prompt(target: &Value) -> String {
+fn review_prompt(target: &Value) -> Result<String, String> {
     let kind = target
         .get("type")
         .and_then(|v| v.as_str())
         .unwrap_or("uncommittedChanges");
     let label = match kind {
+        "uncommittedChanges" => "current changes".to_string(),
         "baseBranch" => {
-            let branch = target.get("branch").and_then(|v| v.as_str()).unwrap_or("");
+            let branch = target
+                .get("branch")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            if branch.is_empty() {
+                return Err("Review target is missing a branch.".to_string());
+            }
             format!("base branch {branch}")
         }
         "commit" => {
-            let sha = target.get("sha").and_then(|v| v.as_str()).unwrap_or("");
-            let title = target.get("title").and_then(|v| v.as_str()).unwrap_or("");
+            let sha = target
+                .get("sha")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            if sha.is_empty() {
+                return Err("Review target is missing a commit.".to_string());
+            }
+            let title = target
+                .get("title")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
             if title.is_empty() {
                 format!("commit {sha}")
             } else {
                 format!("commit {sha}: {title}")
             }
         }
-        "custom" => target
-            .get("instructions")
-            .and_then(|v| v.as_str())
-            .unwrap_or("custom review")
-            .to_string(),
-        _ => "current changes".to_string(),
+        "custom" => {
+            let instructions = target
+                .get("instructions")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            if instructions.is_empty() {
+                return Err("Review target is missing instructions.".to_string());
+            }
+            instructions.to_string()
+        }
+        other => {
+            return Err(format!(
+                "Unknown review target '{other}'. Use current changes, a base branch, a commit, or custom instructions."
+            ));
+        }
     };
-    format!(
+    Ok(format!(
         "Review {label}. Read the diff for that target and report bugs, regressions, and missing tests."
-    )
+    ))
 }
 
 #[tauri::command]
@@ -1083,14 +1112,22 @@ async fn start_review(
     workspace_id: String,
     thread_id: String,
     target: Value,
-    _delivery: Option<String>,
+    delivery: Option<String>,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<Value, String> {
+    if let Some(mode) = delivery.as_deref() {
+        if mode != "inline" {
+            return Err(
+                "Only an inline review is available. Send the review from the composer."
+                    .to_string(),
+            );
+        }
+    }
     send_user_message(
         workspace_id,
         thread_id,
-        review_prompt(&target),
+        review_prompt(&target)?,
         None,
         None,
         state,
@@ -2065,6 +2102,12 @@ fn discard_worktree_path(
 #[cfg(test)]
 mod repo_path_tests {
     use super::repo_relative_path;
+
+    #[test]
+    fn rejects_an_unknown_review_target() {
+        let err = super::review_prompt(&serde_json::json!({"type": "nope"})).unwrap_err();
+        assert!(err.contains("Unknown review target"));
+    }
 
     #[test]
     fn rejects_paths_that_leave_the_worktree() {
