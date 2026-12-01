@@ -1094,7 +1094,7 @@ function GitDiffPanelInner({
                     <PlusIcon />
                   </button>
                 )}
-                {(file.status === "M" || file.status === "A") && (
+                {(file.status === "M" || file.status === "A" || file.status === "D") && (
                   <button
                     type="button"
                     className="git-file-action-button git-file-action-discard"
@@ -1255,7 +1255,7 @@ function GitDiffPanelInner({
                       <PlusIcon />
                     </button>
                   )}
-                  {(file.status === "M" || file.status === "A") && (
+                  {(file.status === "M" || file.status === "A" || file.status === "D") && (
                     <button
                       type="button"
                       className="git-file-action-button git-file-action-discard"

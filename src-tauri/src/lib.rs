@@ -84,6 +84,21 @@ fn normalize_git_path(path: &str) -> String {
     path.replace('\\', "/")
 }
 
+/// A git path from the client must stay inside the working tree.
+fn repo_relative_path(path: &str) -> Result<&str, String> {
+    if path.is_empty()
+        || path.starts_with('/')
+        || path.starts_with('\\')
+        || (path.len() >= 3 && path.as_bytes()[1] == b':')
+    {
+        return Err(format!("path must stay inside the repository: {path}"));
+    }
+    if path.split(['/', '\\']).any(|part| part == "..") {
+        return Err(format!("path must stay inside the repository: {path}"));
+    }
+    Ok(path)
+}
+
 fn diff_stats_for_path(
     repo: &Repository,
     head_tree: Option<&Tree>,
@@ -1841,8 +1856,14 @@ async fn git_commit(
     let tree_id = index.write_tree().map_err(|e| e.to_string())?;
     let tree = repo.find_tree(tree_id).map_err(|e| e.to_string())?;
 
-    let signature = repo.signature().map_err(|e| e.to_string())?;
+    let signature = commit_signature(&repo)?;
     let parent_commit = repo.head().ok().and_then(|head| head.peel_to_commit().ok());
+    if parent_commit
+        .as_ref()
+        .is_some_and(|parent| parent.tree_id() == tree.id())
+    {
+        return Err("nothing staged to commit".to_string());
+    }
 
     let parents = if let Some(parent) = parent_commit {
         vec![parent]
@@ -1881,12 +1902,24 @@ async fn git_stage(
     drop(workspaces);
 
     let repo = Repository::open(&entry.path).map_err(|e| e.to_string())?;
+    let workdir = repo
+        .workdir()
+        .ok_or("this repository has no working tree")?
+        .to_path_buf();
     let mut index = repo.index().map_err(|e| e.to_string())?;
 
     for path in paths {
-        index
-            .add_path(PathBuf::from(&path).as_path())
-            .map_err(|e| format!("failed to stage {}: {}", path, e))?;
+        let path = repo_relative_path(&path)?.to_string();
+        let full = workdir.join(&path);
+        if full.is_file() {
+            index.add_path(PathBuf::from(&path).as_path()).map_err(|e| {
+                format!("failed to stage {}: {}", path, e)
+            })?;
+        } else {
+            index.remove_path(PathBuf::from(&path).as_path()).map_err(|e| {
+                format!("failed to stage deletion of {}: {}", path, e)
+            })?;
+        }
     }
 
     index.write().map_err(|e| e.to_string())?;
@@ -1918,7 +1951,11 @@ async fn git_unstage(
         .and_then(|h| h.peel_to_commit())
         .map_err(|e| e.to_string())?;
     let head = head_commit.as_object();
-    repo.reset_default(Some(head), paths.iter().map(String::as_str))
+    let relative: Vec<&str> = paths
+        .iter()
+        .map(|path| repo_relative_path(path))
+        .collect::<Result<Vec<_>, _>>()?;
+    repo.reset_default(Some(head), relative)
         .map_err(|e| e.to_string())?;
 
     Ok(json!({ "success": true }))
@@ -1938,20 +1975,60 @@ async fn git_discard(
     drop(workspaces);
 
     let repo = Repository::open(&entry.path).map_err(|e| e.to_string())?;
+    let workdir = repo
+        .workdir()
+        .ok_or("this repository has no working tree")?
+        .to_path_buf();
 
-    let mut checkout_builder = CheckoutBuilder::new();
-    checkout_builder.force();
-
-    // Set paths to checkout
     for path in &paths {
-        checkout_builder.path(path);
+        discard_worktree_path(&repo, &workdir, path)?;
     }
 
-    // Discard workdir changes by checking out from index
-    repo.checkout_index(None, Some(&mut checkout_builder))
-        .map_err(|e| format!("failed to discard changes: {}", e))?;
-
     Ok(json!({ "success": true }))
+}
+
+/// Restore one path to HEAD in the index and the working tree.
+/// A path that is not in HEAD is removed.
+fn discard_worktree_path(repo: &Repository, workdir: &std::path::Path, path: &str) -> Result<(), String> {
+    let path = repo_relative_path(path)?;
+    let head_tree = repo.head().ok().and_then(|head| head.peel_to_tree().ok());
+    let in_head = head_tree
+        .as_ref()
+        .and_then(|tree| tree.get_path(std::path::Path::new(path)).ok())
+        .is_some();
+    if let Some(head) = repo.head().ok().and_then(|head| head.peel_to_commit().ok()) {
+        let object = head.into_object();
+        repo.reset_default(Some(&object), [path])
+            .map_err(|e| format!("failed to discard {path}: {e}"))?;
+    }
+    if in_head {
+        let mut checkout = CheckoutBuilder::new();
+        checkout.force().path(path);
+        repo.checkout_index(None, Some(&mut checkout))
+            .map_err(|e| format!("failed to discard {path}: {e}"))?;
+        return Ok(());
+    }
+    let full = workdir.join(path);
+    if !full.starts_with(workdir) {
+        return Err(format!("path must stay inside the repository: {path}"));
+    }
+    if full.is_file() {
+        std::fs::remove_file(&full).map_err(|e| format!("failed to discard {path}: {e}"))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod repo_path_tests {
+    use super::repo_relative_path;
+
+    #[test]
+    fn rejects_paths_that_leave_the_worktree() {
+        assert!(repo_relative_path("src/lib.rs").is_ok());
+        assert!(repo_relative_path("../secret").is_err());
+        assert!(repo_relative_path("/etc/passwd").is_err());
+        assert!(repo_relative_path("").is_err());
+    }
 }
 
 #[tauri::command]
@@ -2031,6 +2108,99 @@ async fn git_fetch(
     Ok(json!({ "success": true }))
 }
 
+fn commit_signature(repo: &Repository) -> Result<git2::Signature<'static>, String> {
+    repo.signature()
+        .or_else(|_| git2::Signature::now("Caret", "caret@localhost"))
+        .map_err(|e| {
+            format!("git identity is missing and a fallback signature could not be created: {e}")
+        })
+}
+
+/// Fast-forward when possible. When histories diverged, create a merge commit.
+/// A conflicted merge is left in the working tree so it can be resolved and committed.
+fn integrate_fetched_branch(
+    repo: &Repository,
+    branch_name: &str,
+    remote_name: &str,
+) -> Result<(), String> {
+    let fetch_head = repo
+        .find_reference("FETCH_HEAD")
+        .map_err(|e| e.to_string())?;
+    let fetch_commit = repo
+        .reference_to_annotated_commit(&fetch_head)
+        .map_err(|e| e.to_string())?;
+    let (analysis, _) = repo
+        .merge_analysis(&[&fetch_commit])
+        .map_err(|e| e.to_string())?;
+    let local_ref = format!("refs/heads/{branch_name}");
+
+    if analysis.is_up_to_date() {
+        return Ok(());
+    }
+    if analysis.is_unborn() {
+        return Err(format!(
+            "branch '{branch_name}' has no commits to integrate"
+        ));
+    }
+    if analysis.is_fast_forward() {
+        let object = repo
+            .find_object(fetch_commit.id(), Some(git2::ObjectType::Commit))
+            .map_err(|e| e.to_string())?;
+        let mut checkout = CheckoutBuilder::new();
+        checkout.safe();
+        repo.checkout_tree(&object, Some(&mut checkout))
+            .map_err(|e| {
+                format!("could not fast-forward (save or discard local changes first): {e}")
+            })?;
+        let mut reference = repo.find_reference(&local_ref).map_err(|e| e.to_string())?;
+        reference
+            .set_target(fetch_commit.id(), "Fast-forward")
+            .map_err(|e| e.to_string())?;
+        repo.set_head(&local_ref).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    if !analysis.is_normal() {
+        return Err(format!(
+            "cannot integrate '{branch_name}' from '{remote_name}'"
+        ));
+    }
+
+    let mut checkout = CheckoutBuilder::new();
+    checkout.safe();
+    repo.merge(&[&fetch_commit], None, Some(&mut checkout))
+        .map_err(|e| format!("merge failed: {e}"))?;
+    let mut index = repo.index().map_err(|e| e.to_string())?;
+    if index.has_conflicts() {
+        return Err(
+            "Merge has conflicts. Resolve them in the working tree, then commit."
+                .to_string(),
+        );
+    }
+    let tree_id = index.write_tree().map_err(|e| e.to_string())?;
+    let tree = repo.find_tree(tree_id).map_err(|e| e.to_string())?;
+    let head = repo
+        .head()
+        .map_err(|e| e.to_string())?
+        .peel_to_commit()
+        .map_err(|e| e.to_string())?;
+    let incoming = repo
+        .find_commit(fetch_commit.id())
+        .map_err(|e| e.to_string())?;
+    let signature = commit_signature(repo)?;
+    repo.commit(
+        Some("HEAD"),
+        &signature,
+        &signature,
+        &format!("Merge branch '{branch_name}' of {remote_name}"),
+        &tree,
+        &[&head, &incoming],
+    )
+    .map_err(|e| e.to_string())?;
+    repo.cleanup_state().map_err(|e| e.to_string())?;
+    index.write().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[tauri::command]
 async fn git_pull(
     workspace_id: String,
@@ -2075,31 +2245,7 @@ async fn git_pull(
         .fetch(&fetch_refspecs, Some(&mut fetch_options), None)
         .map_err(|e| format!("fetch failed: {}", e))?;
 
-    let fetch_head = repo
-        .find_reference("FETCH_HEAD")
-        .map_err(|e| e.to_string())?;
-    let fetch_commit = repo
-        .reference_to_annotated_commit(&fetch_head)
-        .map_err(|e| e.to_string())?;
-
-    let analysis = repo
-        .merge_analysis(&[&fetch_commit])
-        .map_err(|e| e.to_string())?;
-
-    if analysis.0.is_fast_forward() {
-        let mut reference = repo
-            .find_reference(&format!("refs/heads/{}", branch_name))
-            .map_err(|e| e.to_string())?;
-        reference
-            .set_target(fetch_commit.id(), "Fast-forward")
-            .map_err(|e| e.to_string())?;
-        repo.set_head(&format!("refs/heads/{}", branch_name))
-            .map_err(|e| e.to_string())?;
-        repo.checkout_head(Some(&mut CheckoutBuilder::default()))
-            .map_err(|e| e.to_string())?;
-    } else if analysis.0.is_normal() {
-        return Err("merge required - not implemented".to_string());
-    }
+    integrate_fetched_branch(&repo, &branch_name, remote_name)?;
 
     Ok(json!({ "success": true }))
 }
@@ -2193,31 +2339,7 @@ async fn git_sync(
         .fetch(&fetch_refspecs, Some(&mut fetch_options), None)
         .map_err(|e| format!("fetch failed: {}", e))?;
 
-    let fetch_head = repo
-        .find_reference("FETCH_HEAD")
-        .map_err(|e| e.to_string())?;
-    let fetch_commit = repo
-        .reference_to_annotated_commit(&fetch_head)
-        .map_err(|e| e.to_string())?;
-
-    let analysis = repo
-        .merge_analysis(&[&fetch_commit])
-        .map_err(|e| e.to_string())?;
-
-    if analysis.0.is_fast_forward() {
-        let mut reference = repo
-            .find_reference(&format!("refs/heads/{}", branch_name))
-            .map_err(|e| e.to_string())?;
-        reference
-            .set_target(fetch_commit.id(), "Fast-forward")
-            .map_err(|e| e.to_string())?;
-        repo.set_head(&format!("refs/heads/{}", branch_name))
-            .map_err(|e| e.to_string())?;
-        repo.checkout_head(Some(&mut CheckoutBuilder::default()))
-            .map_err(|e| e.to_string())?;
-    } else if analysis.0.is_normal() {
-        return Err("merge required - not implemented".to_string());
-    }
+    integrate_fetched_branch(&repo, &branch_name, remote_name)?;
 
     // Then, push
     let refspec = format!("refs/heads/{}:refs/heads/{}", branch_name, branch_name);

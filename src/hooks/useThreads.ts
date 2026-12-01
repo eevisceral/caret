@@ -27,7 +27,6 @@ import { isHighVolumeAppServerMethod, readDebugStreamVerboseFlag } from "./debug
 import {
   respondToServerRequest,
   sendUserMessage as sendUserMessageService,
-  startReview as startReviewService,
   startThread as startThreadService,
   listThreads as listThreadsService,
   resumeThread as resumeThreadService,
@@ -712,6 +711,8 @@ type UseThreadsOptions = {
   model?: string | null;
   accessMode?: "read-only" | "current" | "full-access";
   onMessageActivity?: () => void;
+  /** Move composer queue and other id-keyed UI when a provisional thread becomes the SDK agent id. */
+  onThreadRemapped?: (fromThreadId: string, toThreadId: string) => void;
 };
 
 function asString(value: unknown) {
@@ -1269,6 +1270,7 @@ export function useThreads({
   model,
   accessMode,
   onMessageActivity,
+  onThreadRemapped,
 }: UseThreadsOptions) {
   const [state, dispatch] = useReducer(threadReducer, initialState);
   const workspaceNameById = useMemo(
@@ -1280,6 +1282,24 @@ export function useThreads({
     [workspaceNameById],
   );
   const loadedThreads = useRef<Record<string, boolean>>({});
+  const onThreadRemappedRef = useRef(onThreadRemapped);
+  onThreadRemappedRef.current = onThreadRemapped;
+  const remapThread = useCallback((workspaceId: string, fromThreadId: string, toThreadId: string) => {
+    if (!fromThreadId || !toThreadId || fromThreadId === toThreadId) {
+      return;
+    }
+    dispatch({
+      type: "remapThreadId",
+      workspaceId,
+      fromThreadId,
+      toThreadId,
+    });
+    if (loadedThreads.current[fromThreadId]) {
+      loadedThreads.current[toThreadId] = loadedThreads.current[fromThreadId];
+      delete loadedThreads.current[fromThreadId];
+    }
+    onThreadRemappedRef.current?.(fromThreadId, toThreadId);
+  }, []);
   const itemsByThreadRef = useRef(state.itemsByThread);
   itemsByThreadRef.current = state.itemsByThread;
 
@@ -1294,6 +1314,10 @@ export function useThreads({
   activeThreadIdRef.current = activeThreadId;
   /** Suppress duplicate approval responses while an invoke is in flight. */
   const approvalResponseInFlightRef = useRef(false);
+  /** Threads the user stopped before `send` returned a turn id. */
+  const stopRequestedRef = useRef(new Set<string>());
+  /** Ignore a late `turn-started` for a thread the user already stopped. */
+  const stoppedThreadsRef = useRef(new Set<string>());
 
   const activeItems = useMemo(
     () => (activeThreadId ? state.itemsByThread[activeThreadId] ?? [] : []),
@@ -1511,16 +1535,7 @@ export function useThreads({
             params.toThreadId ?? params.to_thread_id ?? "",
           );
           if (fromThreadId && toThreadId && fromThreadId !== toThreadId) {
-            dispatch({
-              type: "remapThreadId",
-              workspaceId: event.workspace_id,
-              fromThreadId,
-              toThreadId,
-            });
-            if (loadedThreads.current[fromThreadId]) {
-              loadedThreads.current[toThreadId] = loadedThreads.current[fromThreadId];
-              delete loadedThreads.current[fromThreadId];
-            }
+            remapThread(event.workspace_id, fromThreadId, toThreadId);
           }
         }
       },
@@ -1671,6 +1686,11 @@ export function useThreads({
         queueStream({ kind: "tool", workspaceId, threadId, itemId, delta });
       },
       onTurnStarted: (workspaceId: string, threadId: string, turnId: string) => {
+        if (stoppedThreadsRef.current.has(threadId)) {
+          dispatch({ type: "markProcessing", threadId, isProcessing: false });
+          dispatch({ type: "setActiveTurnId", threadId, turnId: null });
+          return;
+        }
         dispatch({
           type: "ensureThread",
           workspaceId,
@@ -1743,7 +1763,7 @@ export function useThreads({
         });
       },
     }),
-    [flushStream, handleWorkspaceConnected, onDebug, onMessageActivity, queueStream, workspaceDisplayName],
+    [flushStream, handleWorkspaceConnected, onDebug, onMessageActivity, queueStream, remapThread, workspaceDisplayName],
   );
 
   useAppServerEvents(handlers);
@@ -2017,6 +2037,7 @@ export function useThreads({
         await resumeThreadForWorkspace(activeWorkspace.id, threadId);
       }
 
+      stoppedThreadsRef.current.delete(threadId);
       const messageText = text.trim();
       dispatch({ type: "addUserMessage", threadId, text: messageText });
       dispatch({
@@ -2070,27 +2091,46 @@ export function useThreads({
             ? response.threadId
             : threadId;
         if (serverThreadId !== threadId) {
-          dispatch({
-            type: "remapThreadId",
-            workspaceId: activeWorkspace.id,
-            fromThreadId: threadId,
-            toThreadId: serverThreadId,
-          });
+          remapThread(activeWorkspace.id, threadId, serverThreadId);
+        }
+        const stopped =
+          stopRequestedRef.current.has(threadId) ||
+          stopRequestedRef.current.has(serverThreadId);
+        stopRequestedRef.current.delete(threadId);
+        stopRequestedRef.current.delete(serverThreadId);
+        if (stopped) {
+          stoppedThreadsRef.current.add(threadId);
+          stoppedThreadsRef.current.add(serverThreadId);
+          dispatch({ type: "markProcessing", threadId: serverThreadId, isProcessing: false });
+          dispatch({ type: "setActiveTurnId", threadId: serverThreadId, turnId: null });
+          const turnId = parseSendUserMessageTurnId(response);
+          await interruptTurnService(
+            activeWorkspace.id,
+            serverThreadId,
+            turnId ?? "",
+          ).catch(() => undefined);
+          return;
         }
         const turnId = parseSendUserMessageTurnId(response);
         if (turnId) {
           dispatch({ type: "setActiveTurnId", threadId: serverThreadId, turnId });
         }
       } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
         onDebug?.({
           id: `${Date.now()}-client-turn-start-error`,
           timestamp: Date.now(),
           source: "error",
           label: "turn/start error",
-          payload: error instanceof Error ? error.message : String(error),
+          payload: message,
         });
+        stopRequestedRef.current.delete(threadId);
         dispatch({ type: "markProcessing", threadId, isProcessing: false });
-        throw error;
+        dispatch({
+          type: "addAssistantMessage",
+          threadId,
+          text: message.trim() || "The message was not sent.",
+        });
       }
     },
     [
@@ -2102,6 +2142,7 @@ export function useThreads({
       onMessageActivity,
       startThread,
       resumeThreadForWorkspace,
+      remapThread,
     ],
   );
 
@@ -2109,10 +2150,13 @@ export function useThreads({
     if (!activeWorkspace || !activeThreadId) {
       return;
     }
-    const activeTurnId = state.activeTurnIdByThread[activeThreadId] ?? null;
-    if (!activeTurnId) {
+    const activeTurnId = state.activeTurnIdByThread[activeThreadId] ?? "";
+    const isProcessing = state.threadStatusById[activeThreadId]?.isProcessing ?? false;
+    if (!activeTurnId && !isProcessing) {
       return;
     }
+    stopRequestedRef.current.add(activeThreadId);
+    stoppedThreadsRef.current.add(activeThreadId);
     dispatch({ type: "markProcessing", threadId: activeThreadId, isProcessing: false });
     dispatch({ type: "setActiveTurnId", threadId: activeThreadId, turnId: null });
     dispatch({
@@ -2157,98 +2201,20 @@ export function useThreads({
 
   const startReview = useCallback(
     async (text: string) => {
-      if (!activeWorkspace || !text.trim()) {
+      if (!text.trim()) {
         return;
       }
-      let threadId = activeThreadId;
-      if (!threadId) {
-        threadId = await startThread();
-        if (!threadId) {
-          return;
-        }
-      } else if (!loadedThreads.current[threadId]) {
-        await resumeThreadForWorkspace(activeWorkspace.id, threadId);
-      }
-
       const target = parseReviewTarget(text);
-      dispatch({ type: "markProcessing", threadId, isProcessing: true });
-      dispatch({ type: "markReviewing", threadId, isReviewing: true });
-      dispatch({
-        type: "upsertItem",
-        threadId,
-        item: {
-          id: `review-start-${threadId}-${Date.now()}`,
-          kind: "review",
-          state: "started",
-          text: formatReviewLabel(target),
-        },
-      });
-      try {
-        void onMessageActivity?.();
-      } catch {
-        // Ignore refresh errors to avoid breaking the UI.
-      }
-      onDebug?.({
-        id: `${Date.now()}-client-review-start`,
-        timestamp: Date.now(),
-        source: "client",
-        label: "review/start",
-        payload: {
-          workspaceId: activeWorkspace.id,
-          threadId,
-          target,
-        },
-      });
-      try {
-        const response = await startReviewService(
-          activeWorkspace.id,
-          threadId,
-          target,
-          "inline",
-        );
-        onDebug?.({
-          id: `${Date.now()}-server-review-start`,
-          timestamp: Date.now(),
-          source: "server",
-          label: "review/start response",
-          payload: response,
-        });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        dispatch({ type: "markProcessing", threadId, isProcessing: false });
-        dispatch({ type: "markReviewing", threadId, isReviewing: false });
-        dispatch({
-          type: "upsertItem",
-          threadId,
-          item: {
-            id: `review-failed-${threadId}-${Date.now()}`,
-            kind: "review",
-            state: "completed",
-            text: "Review command unavailable in this build (`start_review`).",
-          },
-        });
-        dispatch({
-          type: "addAssistantMessage",
-          threadId,
-          text: `Review unavailable: ${message}`,
-        });
-        onDebug?.({
-          id: `${Date.now()}-client-review-start-error`,
-          timestamp: Date.now(),
-          source: "error",
-          label: "review/start error",
-          payload: message,
-        });
-      }
+      const label = formatReviewLabel(target);
+      const extra =
+        target.type === "custom" && target.instructions.trim()
+          ? `\n\n${target.instructions.trim()}`
+          : "";
+      await sendUserMessage(
+        `Review ${label}. Read the diff for that target and report bugs, regressions, and missing tests.${extra}`,
+      );
     },
-    [
-      activeWorkspace,
-      activeThreadId,
-      onDebug,
-      onMessageActivity,
-      startThread,
-      resumeThreadForWorkspace,
-    ],
+    [sendUserMessage],
   );
 
   const handleApprovalDecision = useCallback(

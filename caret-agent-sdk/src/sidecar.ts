@@ -11,6 +11,7 @@ import {
   caretConnected,
   caretStderrLine,
   caretThreadRemap,
+  emitAssistantDelta,
   emitTurnCompleted,
   freshDeltaScratch,
   interceptDeltaToEvent,
@@ -310,6 +311,25 @@ async function handleLine(lineRaw: string) {
         let activeThreadId = msg.threadId;
         let accepted = false;
         let run: Awaited<ReturnType<import("@cursor/sdk").SDKAgent["send"]>> | undefined;
+        const scratch = freshDeltaScratch();
+        let surfacedRunError = false;
+        const surfaceRunError = (chunk: string) => {
+          const text = chunk.trim();
+          if (!text || surfacedRunError) return;
+          surfacedRunError = true;
+          if (!scratch.assistantId) {
+            scratch.assistantId = `run-error-${msg.turn_id}`;
+          }
+          envelopeEvent(
+            emitAssistantDelta(
+              msg.workspaceId,
+              activeThreadId,
+              scratch.assistantId,
+              scratch.sawTextDelta ? `\n\n${text}` : text,
+            ),
+          );
+          envelopeEvent(caretStderrLine(msg.workspaceId, `[sdk/run] ${text}\n`));
+        };
         try {
           const { agent: sdkAgent, activeThreadId: attachedId } = await getOrAttachAgent({
             workspaceId: msg.workspaceId,
@@ -336,7 +356,6 @@ async function handleLine(lineRaw: string) {
           accepted = true;
           envelopeEvent(caretConnected(msg.workspaceId, activeThreadId, sdkAgent.model));
 
-          const scratch = freshDeltaScratch();
           const started = await sdkAgent.send(msg.text, {
             ...(modelSelection(msg.model) ? { model: modelSelection(msg.model) } : {}),
             onDelta: async ({ update }) => {
@@ -370,14 +389,31 @@ async function handleLine(lineRaw: string) {
                   envelopeEvent(usageToEvent(msg.workspaceId, activeThreadId, ev.usage));
                   continue;
                 }
+                if (ev.type === "thinking" && ev.text && !scratch.sawThinkingDelta) {
+                  const mapped = interceptDeltaToEvent(msg.workspaceId, activeThreadId, scratch, {
+                    type: "thinking-delta",
+                    text: ev.text,
+                  });
+                  if (mapped) envelopeEvent(mapped);
+                  continue;
+                }
+                if (ev.type === "assistant" && !scratch.sawTextDelta) {
+                  for (const block of ev.message.content) {
+                    if (block.type !== "text" || !block.text) continue;
+                    const mapped = interceptDeltaToEvent(msg.workspaceId, activeThreadId, scratch, {
+                      type: "text-delta",
+                      text: block.text,
+                    });
+                    if (mapped) envelopeEvent(mapped);
+                  }
+                  continue;
+                }
                 if (
                   ev.type === "status" &&
                   (ev.status === "ERROR" || ev.status === "EXPIRED") &&
                   ev.message
                 ) {
-                  envelopeEvent(
-                    caretStderrLine(msg.workspaceId, `[sdk/run] ${ev.message}\n`),
-                  );
+                  surfaceRunError(ev.message);
                 }
               }
             } catch {
@@ -392,7 +428,7 @@ async function handleLine(lineRaw: string) {
             reply(id, { error: chunk });
             replied = true;
           } else {
-            envelopeEvent(caretStderrLine(msg.workspaceId, `[sdk/run] ${chunk}\n`));
+            surfaceRunError(chunk);
           }
         } finally {
           for (const [key, value] of runsByThread) {

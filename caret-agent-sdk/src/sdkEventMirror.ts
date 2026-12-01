@@ -71,10 +71,17 @@ function nextItemId(prefix: string): string {
 export type DeltaScratch = {
   assistantId: string | null;
   reasoningId: string | null;
+  sawTextDelta: boolean;
+  sawThinkingDelta: boolean;
 };
 
 export function freshDeltaScratch(): DeltaScratch {
-  return { assistantId: null, reasoningId: null };
+  return {
+    assistantId: null,
+    reasoningId: null,
+    sawTextDelta: false,
+    sawThinkingDelta: false,
+  };
 }
 
 export function emitAssistantDelta(workspaceId: string, threadId: string, itemId: string, delta: string) {
@@ -115,12 +122,16 @@ export function interceptDeltaToEvent(
   update: InteractionUpdate,
 ): Record<string, unknown> | undefined {
   if (update.type === "text-delta") {
+    if (!update.text) return undefined;
+    scratch.sawTextDelta = true;
     if (!scratch.assistantId) {
       scratch.assistantId = nextItemId("msg");
     }
     return emitAssistantDelta(workspaceId, threadId, scratch.assistantId, update.text);
   }
   if (update.type === "thinking-delta") {
+    if (!update.text) return undefined;
+    scratch.sawThinkingDelta = true;
     if (!scratch.reasoningId) {
       scratch.reasoningId = nextItemId("think");
     }
@@ -138,7 +149,67 @@ export function interceptDeltaToEvent(
       },
     };
   }
+  if (update.type === "tool-call-started" || update.type === "partial-tool-call") {
+    return toolCallToEvent(workspaceId, threadId, {
+      call_id: update.callId,
+      name: toolName(update.toolCall),
+      status: "running",
+      args: toolArgs(update.toolCall),
+    });
+  }
+  if (update.type === "tool-call-completed") {
+    const failed = toolFailed(update.toolCall);
+    return toolCallToEvent(workspaceId, threadId, {
+      call_id: update.callId,
+      name: toolName(update.toolCall),
+      status: failed ? "error" : "completed",
+      args: toolArgs(update.toolCall),
+      result: toolResult(update.toolCall),
+    });
+  }
+  if (update.type === "shell-tool-call-delta") {
+    if (!update.content) return undefined;
+    return {
+      event: {
+        workspace_id: workspaceId,
+        message: {
+          method: "item/commandExecution/outputDelta",
+          params: {
+            threadId,
+            itemId: update.callId,
+            delta: update.content,
+          },
+        },
+      },
+    };
+  }
+  if (update.type === "turn-ended" && update.usage) {
+    return usageToEvent(workspaceId, threadId, update.usage);
+  }
   return undefined;
+}
+
+type NamedToolCall = {
+  type?: string;
+  args?: unknown;
+  result?: { status?: string; value?: unknown; error?: unknown };
+};
+
+function toolName(toolCall: NamedToolCall): string {
+  return typeof toolCall.type === "string" ? toolCall.type : "";
+}
+
+function toolArgs(toolCall: NamedToolCall): unknown {
+  return toolCall.args;
+}
+
+function toolFailed(toolCall: NamedToolCall): boolean {
+  return toolCall.result?.status === "error";
+}
+
+function toolResult(toolCall: NamedToolCall): unknown {
+  if (!toolCall.result) return undefined;
+  return toolCall.result.status === "error" ? toolCall.result.error : toolCall.result.value;
 }
 
 type ToolCallUpdate = {

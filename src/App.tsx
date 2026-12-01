@@ -667,6 +667,27 @@ function CursorAppShell() {
     model: resolvedModel,
     accessMode,
     onMessageActivity: refreshGitStatusOnThreadActivity,
+    onThreadRemapped: (fromThreadId, toThreadId) => {
+      if (provisionalThreadIdsRef.current.has(fromThreadId)) {
+        provisionalThreadIdsRef.current.delete(fromThreadId);
+        provisionalThreadIdsRef.current.add(toThreadId);
+      }
+      setQueuedByThread((prev) => {
+        const moved = prev[fromThreadId];
+        if (!moved || moved.length === 0) {
+          return prev;
+        }
+        const { [fromThreadId]: _dropped, ...rest } = prev;
+        return { ...rest, [toThreadId]: [...(rest[toThreadId] ?? []), ...moved] };
+      });
+      setFlushingByThread((prev) => {
+        if (!(fromThreadId in prev)) {
+          return prev;
+        }
+        const { [fromThreadId]: flushing, ...rest } = prev;
+        return { ...rest, [toThreadId]: Boolean(flushing || rest[toThreadId]) };
+      });
+    },
   });
 
   const handleConnectWorkspaceFromMap = useCallback(
