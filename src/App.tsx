@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { message } from "@tauri-apps/plugin-dialog";
 import "./styles/tw.css";
 import "./styles/base.css";
 import "./styles/themes.css";
@@ -183,20 +184,26 @@ function CursorAppShell() {
       return;
     }
     setDictationModelStatusLoading(true);
+    const mid =
+      appSettings.dictationModelId && appSettings.dictationModelId.trim() !== ""
+        ? appSettings.dictationModelId.trim()
+        : null;
     try {
-      const mid =
-        appSettings.dictationModelId && appSettings.dictationModelId.trim() !== ""
-          ? appSettings.dictationModelId.trim()
-          : null;
       const s = await getDictationModelStatus(mid);
       setDictationModelStatus(s);
     } catch (e) {
+      const text = e instanceof Error ? e.message : String(e);
+      setDictationModelStatus({
+        state: "error",
+        modelId: mid ?? "",
+        error: text.trim() || "Could not read the dictation model.",
+      });
       addDebugEntry({
         id: `${Date.now()}-dictation-status`,
         timestamp: Date.now(),
         source: "error",
         label: "dictation/model_status",
-        payload: e instanceof Error ? e.message : String(e),
+        payload: text,
       });
     } finally {
       setDictationModelStatusLoading(false);
@@ -268,12 +275,17 @@ function CursorAppShell() {
         mid,
       );
     } catch (e) {
+      const text = e instanceof Error ? e.message : String(e);
       addDebugEntry({
         id: `${Date.now()}-dictation-start`,
         timestamp: Date.now(),
         source: "error",
         label: "dictation/start",
-        payload: e instanceof Error ? e.message : String(e),
+        payload: text,
+      });
+      await message(text.trim().slice(0, 500) || "Dictation did not start.", {
+        title: "Dictation",
+        kind: "error",
       });
     }
   }, [
@@ -343,12 +355,17 @@ function CursorAppShell() {
       const s = await removeDictationModel(mid);
       setDictationModelStatus(s);
     } catch (e) {
+      const text = e instanceof Error ? e.message : String(e);
       addDebugEntry({
         id: `${Date.now()}-dictation-remove`,
         timestamp: Date.now(),
         source: "error",
         label: "dictation/remove",
-        payload: e instanceof Error ? e.message : String(e),
+        payload: text,
+      });
+      await message(text.trim().slice(0, 500) || "Could not remove the dictation model.", {
+        title: "Dictation",
+        kind: "error",
       });
     }
   }, [addDebugEntry, appSettings]);
@@ -373,6 +390,7 @@ function CursorAppShell() {
     removeWorkspace,
     updateWorkspaceSettings,
     hasLoaded,
+    workspaceLoadError,
     refreshWorkspaces,
   } = useWorkspaces({ onDebug: addDebugEntry });
 
@@ -568,7 +586,7 @@ function CursorAppShell() {
     }, GIT_STATUS_THREAD_ACTIVITY_TRAIL_DEBOUNCE_MS);
   }, [treePanelOpen, refreshGitStatus, clearGitStatusThreadActivityTrailing]);
 
-  const { remote: gitRemoteUrl } = useGitRemote(activeWorkspace);
+  const { remote: gitRemoteUrl, error: gitRemoteError } = useGitRemote(activeWorkspace);
   const {
     models,
     selectedModel,
@@ -609,7 +627,7 @@ function CursorAppShell() {
     [persistComposerSessionPrefs, setSelectedModelId],
   );
 
-  const { slashCatalog, skillLabels } = useWorkspaceSlashCatalog({
+  const { slashCatalog, slashCatalogError, skillLabels } = useWorkspaceSlashCatalog({
     activeWorkspace,
     onDebug: addDebugEntry,
   });
@@ -618,6 +636,7 @@ function CursorAppShell() {
     fileIndexTruncated,
     fileIndexLoading,
     fileIndexLoadFailed,
+    fileIndexError,
   } = useWorkspaceFileIndex({
     activeWorkspace,
     onDebug: addDebugEntry,
@@ -650,6 +669,7 @@ function CursorAppShell() {
     planByThread,
     turnDiffByThread,
     threadListLoadingByWorkspace,
+    threadListErrorByWorkspace,
     interruptTurn,
     removeThread,
     startThreadForWorkspace,
@@ -1047,12 +1067,17 @@ function CursorAppShell() {
         await gitCheckoutLocalBranch(activeWorkspaceId, branch);
         await refreshGitStatus();
       } catch (err) {
+        const text = err instanceof Error ? err.message : String(err);
         addDebugEntry({
           id: `${Date.now()}-git-checkout-error`,
           timestamp: Date.now(),
           source: "error",
           label: "git checkout branch failed",
-          payload: err instanceof Error ? err.message : String(err),
+          payload: text,
+        });
+        await message(text.trim().slice(0, 500) || "Could not switch branches.", {
+          title: "Branch",
+          kind: "error",
         });
       }
     },
@@ -1127,7 +1152,18 @@ function CursorAppShell() {
       selectWorkspace(workspace.id);
       focusThreadDock();
       if (!workspace.connected) {
-        await connectWorkspace(workspace);
+        try {
+          await connectWorkspace(workspace);
+        } catch (err) {
+          addDebugEntry({
+            id: `${Date.now()}-begin-thread-connect-error`,
+            timestamp: Date.now(),
+            source: "error",
+            label: "workspace/connect before new agent failed",
+            payload: err instanceof Error ? err.message : String(err),
+          });
+          return;
+        }
         try {
           await listThreadsForWorkspace(workspace);
         } catch (err) {
@@ -1201,12 +1237,17 @@ function CursorAppShell() {
     try {
       await removeWorkspace(workspaceId);
     } catch (err) {
+      const text = err instanceof Error ? err.message : String(err);
       addDebugEntry({
         id: `${Date.now()}-client-remove-workspace-error`,
         timestamp: Date.now(),
         source: "error",
         label: "workspace/remove failed",
-        payload: err instanceof Error ? err.message : String(err),
+        payload: text,
+      });
+      await message(text.trim().slice(0, 500) || "Could not remove this workspace.", {
+        title: "Workspace",
+        kind: "error",
       });
     }
   }
@@ -1235,7 +1276,18 @@ function CursorAppShell() {
       return;
     }
     if (activeWorkspace && !activeWorkspace.connected) {
-      await connectWorkspace(activeWorkspace);
+      try {
+        await connectWorkspace(activeWorkspace);
+      } catch (err) {
+        addDebugEntry({
+          id: `${Date.now()}-send-connect-error`,
+          timestamp: Date.now(),
+          source: "error",
+          label: "workspace/connect before send failed",
+          payload: err instanceof Error ? err.message : String(err),
+        });
+        return;
+      }
       try {
         await listThreadsForWorkspace(activeWorkspace);
       } catch (err) {
@@ -1287,10 +1339,7 @@ function CursorAppShell() {
           await sendUserMessage(nextItem.text);
         }
       } catch {
-        setQueuedByThread((prev) => ({
-          ...prev,
-          [threadId]: [nextItem, ...(prev[threadId] ?? [])],
-        }));
+        // sendUserMessage already records the failure on the thread.
       } finally {
         setFlushingByThread((prev) => ({ ...prev, [threadId]: false }));
       }
@@ -1321,7 +1370,7 @@ function CursorAppShell() {
           totalAdditions={gitStatus.totalAdditions}
           totalDeletions={gitStatus.totalDeletions}
           fileStatus={fileStatus}
-          error={gitStatus.error}
+          error={gitStatus.error ?? gitRemoteError}
           logError={gitLogError}
           logLoading={gitLogLoading}
           logHasMore={gitLogHasMore}
@@ -1441,10 +1490,12 @@ function CursorAppShell() {
             accessMode={accessMode}
             onSelectAccessMode={setAccessMode}
             slashCatalog={slashCatalog}
+            slashCatalogError={slashCatalogError}
             fileIndex={fileIndex}
             fileIndexTruncated={fileIndexTruncated}
             fileIndexLoading={fileIndexLoading}
             fileIndexLoadFailed={fileIndexLoadFailed}
+            fileIndexError={fileIndexError}
             skillLabels={skillLabels}
             workspaceContext={
               activeWorkspace
@@ -1612,6 +1663,7 @@ function CursorAppShell() {
                   tokenUsageByThread={tokenUsageByThread}
                   planByThread={planByThread}
                   threadListLoadingByWorkspace={threadListLoadingByWorkspace}
+                  threadListErrorByWorkspace={threadListErrorByWorkspace}
                   turnDiffByThread={turnDiffByThread}
                   approvals={approvals}
                   modelBadge={resolvedModel ?? "Model"}
@@ -1626,6 +1678,7 @@ function CursorAppShell() {
                   }}
                   onToggleMapGitDiff={toggleMapGitDiff}
                   onAddWorkspace={() => void handleAddWorkspace()}
+                  workspaceLoadError={workspaceLoadError}
                   onNewThreadInWorkspace={async (workspaceId) => {
                     const w = workspaces.find((entry) => entry.id === workspaceId);
                     if (!w) {

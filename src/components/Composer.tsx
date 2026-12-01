@@ -78,6 +78,7 @@ type ComposerProps = {
   accessMode: "read-only" | "current" | "full-access";
   onSelectAccessMode: (mode: "read-only" | "current" | "full-access") => void;
   slashCatalog: SlashCatalogItem[];
+  slashCatalogError?: string | null;
   /** Workspace-relative files for `@` picker (from Tauri `workspace_file_index`). */
   fileIndex?: WorkspaceFileIndexEntry[];
   /** Index hit the server-side file cap (very large trees). */
@@ -86,6 +87,7 @@ type ComposerProps = {
   fileIndexLoading?: boolean;
   /** Last index fetch failed (empty list; user can retry by reconnecting). */
   fileIndexLoadFailed?: boolean;
+  fileIndexError?: string | null;
   /** Skill folder names from `.cursor/skills` (for `/name` → `$name` on send). */
   skillLabels: string[];
   /** When false, the context-usage ring stays hidden (empty new thread). */
@@ -251,10 +253,12 @@ export function Composer({
   accessMode,
   onSelectAccessMode,
   slashCatalog,
+  slashCatalogError = null,
   fileIndex = [],
   fileIndexTruncated = false,
   fileIndexLoading = false,
   fileIndexLoadFailed = false,
+  fileIndexError = null,
   skillLabels,
   threadHasTranscript = false,
   contextUsage = null,
@@ -1013,7 +1017,11 @@ export function Composer({
               role="listbox"
               aria-label="User and project rules, commands, and skills"
             >
-              {slashCatalog.length === 0 ? (
+              {slashCatalogError ? (
+                <div className="composer-slash-empty" role="alert">
+                  {slashCatalogError}
+                </div>
+              ) : slashCatalog.length === 0 ? (
                 <div className="composer-slash-empty" role="status">
                   Nothing in ~/.cursor or this project&apos;s .cursor folder.
                 </div>
@@ -1069,8 +1077,9 @@ export function Composer({
               aria-label="Workspace files"
             >
               {fileIndexLoadFailed ? (
-                <div className="composer-slash-empty" role="status">
-                  Could not index workspace files. Reconnect the workspace or check disk access.
+                <div className="composer-slash-empty" role="alert">
+                  {fileIndexError?.trim() ||
+                    "Could not index workspace files. Reconnect the workspace or check disk access."}
                 </div>
               ) : fileIndexLoading && fileIndex.length === 0 ? (
                 <div className="composer-slash-empty composer-slash-empty--loading" role="status">

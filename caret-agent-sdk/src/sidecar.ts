@@ -292,7 +292,7 @@ async function handleLine(lineRaw: string) {
       case "respondPermission": {
         reply(id, {
           error:
-            "This runtime has no approval request to resolve. SDK stream request events are run correlation, not a permission prompt.",
+            "This agent has no approval waiting. Send the decision in the composer, or stop the run and try again.",
         });
         break;
       }

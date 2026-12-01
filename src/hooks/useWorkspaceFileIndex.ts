@@ -15,6 +15,7 @@ export function useWorkspaceFileIndex({
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   /** Latest `activeWorkspace.id` from render; used to ignore stale async after workspace removal. */
   const latestWorkspaceIdRef = useRef<string | null>(null);
   const onDebugRef = useRef(onDebug);
@@ -27,6 +28,7 @@ export function useWorkspaceFileIndex({
   const loadFileIndexForWorkspace = useCallback(async (fetchId: string) => {
     setLoading(true);
     setLoadFailed(false);
+    setLoadError(null);
     onDebugRef.current?.({
       id: `${Date.now()}-client-file-index`,
       timestamp: Date.now(),
@@ -56,9 +58,11 @@ export function useWorkspaceFileIndex({
       if (latestWorkspaceIdRef.current !== fetchId) {
         return;
       }
+      const text = error instanceof Error ? error.message : String(error);
       setFiles([]);
       setTruncated(false);
       setLoadFailed(true);
+      setLoadError(text.trim() || "Could not index workspace files.");
       onDebugRef.current?.({
         id: `${Date.now()}-client-file-index-error`,
         timestamp: Date.now(),
@@ -86,6 +90,7 @@ export function useWorkspaceFileIndex({
       setTruncated(false);
       setLoading(false);
       setLoadFailed(false);
+      setLoadError(null);
       return;
     }
     void loadFileIndexForWorkspace(workspaceId);
@@ -96,6 +101,7 @@ export function useWorkspaceFileIndex({
     fileIndexTruncated: truncated,
     fileIndexLoading: loading,
     fileIndexLoadFailed: loadFailed,
+    fileIndexError: loadError,
     refreshFileIndex,
   };
 }

@@ -12,6 +12,7 @@ export function useWorkspaceSlashCatalog({
   onDebug,
 }: UseWorkspaceSlashCatalogOptions) {
   const [items, setItems] = useState<SlashCatalogItem[]>([]);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const latestWorkspaceIdRef = useRef<string | null>(null);
   const onDebugRef = useRef(onDebug);
   onDebugRef.current = onDebug;
@@ -41,16 +42,20 @@ export function useWorkspaceSlashCatalog({
         payload: { count: response.items.length },
       });
       setItems(response.items.filter((i) => i.id && i.label));
+      setCatalogError(null);
     } catch (error) {
       if (latestWorkspaceIdRef.current !== fetchId) {
         return;
       }
+      const text = error instanceof Error ? error.message : String(error);
+      setItems([]);
+      setCatalogError(text.trim() || "Could not load commands.");
       onDebugRef.current?.({
         id: `${Date.now()}-client-slash-catalog-error`,
         timestamp: Date.now(),
         source: "error",
         label: "workspace_slash_catalog error",
-        payload: error instanceof Error ? error.message : String(error),
+        payload: text,
       });
     }
   }, []);
@@ -66,6 +71,7 @@ export function useWorkspaceSlashCatalog({
   useEffect(() => {
     if (!workspaceId || !isConnected) {
       setItems([]);
+      setCatalogError(null);
       return;
     }
     void loadCatalogForWorkspace(workspaceId);
@@ -81,6 +87,7 @@ export function useWorkspaceSlashCatalog({
 
   return {
     slashCatalog: items,
+    slashCatalogError: catalogError,
     skillLabels,
     refreshSlashCatalog,
   };

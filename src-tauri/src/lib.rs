@@ -1047,16 +1047,56 @@ async fn turn_interrupt(
     Ok(json!({"success": true}))
 }
 
+fn review_prompt(target: &Value) -> String {
+    let kind = target
+        .get("type")
+        .and_then(|v| v.as_str())
+        .unwrap_or("uncommittedChanges");
+    let label = match kind {
+        "baseBranch" => {
+            let branch = target.get("branch").and_then(|v| v.as_str()).unwrap_or("");
+            format!("base branch {branch}")
+        }
+        "commit" => {
+            let sha = target.get("sha").and_then(|v| v.as_str()).unwrap_or("");
+            let title = target.get("title").and_then(|v| v.as_str()).unwrap_or("");
+            if title.is_empty() {
+                format!("commit {sha}")
+            } else {
+                format!("commit {sha}: {title}")
+            }
+        }
+        "custom" => target
+            .get("instructions")
+            .and_then(|v| v.as_str())
+            .unwrap_or("custom review")
+            .to_string(),
+        _ => "current changes".to_string(),
+    };
+    format!(
+        "Review {label}. Read the diff for that target and report bugs, regressions, and missing tests."
+    )
+}
+
 #[tauri::command]
 async fn start_review(
-    _workspace_id: String,
-    _thread_id: String,
-    _target: Value,
+    workspace_id: String,
+    thread_id: String,
+    target: Value,
     _delivery: Option<String>,
-    _state: State<'_, AppState>,
+    state: State<'_, AppState>,
+    app: AppHandle,
 ) -> Result<Value, String> {
-    Err("In-app review is not available when using `@cursor/sdk` in this build. Use Changes, git diff, or follow-up composer prompts."
-        .to_string())
+    send_user_message(
+        workspace_id,
+        thread_id,
+        review_prompt(&target),
+        None,
+        None,
+        state,
+        app,
+    )
+    .await
 }
 
 #[tauri::command]

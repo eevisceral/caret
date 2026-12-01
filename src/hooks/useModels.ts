@@ -169,12 +169,14 @@ export function useModels({
       if (latestWorkspaceIdRef.current !== workspaceId) {
         return;
       }
+      const text = error instanceof Error ? error.message : String(error);
+      setAuthFailureMessage(text.trim() || "Could not load models.");
       onDebugRef.current?.({
         id: `${Date.now()}-client-model-list-error`,
         timestamp: Date.now(),
         source: "error",
         label: "model/list error",
-        payload: error instanceof Error ? error.message : String(error),
+        payload: text,
       });
     } finally {
       inFlight.current = false;

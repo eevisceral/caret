@@ -919,7 +919,7 @@ function GitDiffPanelInner({
       items.push(stageItem);
     }
 
-    if (file.status !== "A" && file.status !== "D") {
+    if (file.status === "M" || file.status === "A" || file.status === "D") {
       const discardItem = await MenuItem.new({
         text: "Discard Changes",
         action: async () => {
@@ -939,8 +939,8 @@ function GitDiffPanelInner({
           action: async () => {
             try {
               await revealItemInDir(absolutePath);
-            } catch {
-              /* ignore */
+            } catch (err) {
+              setOperationError(err instanceof Error ? err.message : String(err));
             }
           },
         }),
@@ -951,8 +951,8 @@ function GitDiffPanelInner({
           action: async () => {
             try {
               await openPath(absolutePath);
-            } catch {
-              /* ignore */
+            } catch (err) {
+              setOperationError(err instanceof Error ? err.message : String(err));
             }
           },
         }),

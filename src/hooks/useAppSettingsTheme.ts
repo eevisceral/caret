@@ -168,7 +168,8 @@ export function useAppSettingsTheme(): UseAppSettingsThemeResult {
         if (!isBenignTauriInvokeFailure(err)) {
           console.error("updateAppSettings failed", err);
         }
-        setAppSettings(next);
+        writeFallbackTheme(appSettings.theme);
+        setFallbackTheme(appSettings.theme);
       }
     },
     [appSettings],
@@ -189,7 +190,6 @@ export function useAppSettingsTheme(): UseAppSettingsThemeResult {
         if (!isBenignTauriInvokeFailure(err)) {
           console.error("updateAppSettings failed", err);
         }
-        setAppSettings(next);
         return null;
       }
     },

@@ -32,6 +32,7 @@ type EventLogPanelProps = {
   onToggleCollapsed: () => void;
   filter: TriageFilter;
   onFilterChange: (next: TriageFilter) => void;
+  listError?: string | null;
 };
 
 const TRIAGE_TAB_OPTIONS = [
@@ -72,6 +73,7 @@ export function EventLogPanel({
   onToggleCollapsed,
   filter,
   onFilterChange,
+  listError = null,
 }: EventLogPanelProps) {
   const listRef = useRef<HTMLUListElement>(null);
   const [pauseScroll, setPauseScroll] = useState(false);
@@ -192,7 +194,9 @@ export function EventLogPanel({
       >
         {filteredRows.length === 0 ? (
           <li className="cc-event-log__empty-li">
-            <p className="cc-event-log__empty">{emptyTriageMessage(rows.length, filter)}</p>
+            <p className="cc-event-log__empty" role={listError ? "alert" : undefined}>
+              {listError?.trim() || emptyTriageMessage(rows.length, filter)}
+            </p>
           </li>
         ) : (
           filteredRows.map((e) => {

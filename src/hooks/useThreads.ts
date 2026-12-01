@@ -34,6 +34,7 @@ import {
   getAccountRateLimits,
   interruptTurn as interruptTurnService,
 } from "../services/tauri";
+import { message } from "@tauri-apps/plugin-dialog";
 import { useAppServerEvents } from "./useAppServerEvents";
 
 const emptyItems: Record<string, ConversationItem[]> = {};
@@ -48,6 +49,7 @@ type ThreadState = {
     { isProcessing: boolean; hasUnread: boolean; isReviewing: boolean }
   >;
   threadListLoadingByWorkspace: Record<string, boolean>;
+  threadListErrorByWorkspace: Record<string, string | null>;
   activeTurnIdByThread: Record<string, string | null>;
   approvals: ApprovalRequest[];
   tokenUsageByThread: Record<string, ThreadTokenUsage>;
@@ -85,6 +87,7 @@ type ThreadAction =
       workspaceId: string;
       isLoading: boolean;
     }
+  | { type: "setThreadListError"; workspaceId: string; error: string | null }
   | { type: "addApproval"; approval: ApprovalRequest }
   | { type: "removeApproval"; requestId: number | string }
   | { type: "setThreadTokenUsage"; threadId: string; tokenUsage: ThreadTokenUsage }
@@ -110,6 +113,7 @@ const initialState: ThreadState = {
   threadsByWorkspace: {},
   threadStatusById: {},
   threadListLoadingByWorkspace: {},
+  threadListErrorByWorkspace: {},
   activeTurnIdByThread: {},
   approvals: [],
   tokenUsageByThread: {},
@@ -556,6 +560,14 @@ function threadReducer(state: ThreadState, action: ThreadAction): ThreadState {
         threadListLoadingByWorkspace: {
           ...state.threadListLoadingByWorkspace,
           [action.workspaceId]: action.isLoading,
+        },
+      };
+    case "setThreadListError":
+      return {
+        ...state,
+        threadListErrorByWorkspace: {
+          ...state.threadListErrorByWorkspace,
+          [action.workspaceId]: action.error,
         },
       };
     case "setThreadTokenUsage":
@@ -1891,7 +1903,7 @@ export function useThreads({
           label: "thread/resume error",
           payload: error instanceof Error ? error.message : String(error),
         });
-        return null;
+        throw error;
       }
     },
     [onDebug, workspaceDisplayName],
@@ -1903,6 +1915,11 @@ export function useThreads({
         type: "setThreadListLoading",
         workspaceId: workspace.id,
         isLoading: true,
+      });
+      dispatch({
+        type: "setThreadListError",
+        workspaceId: workspace.id,
+        error: null,
       });
       onDebug?.({
         id: `${Date.now()}-client-thread-list`,
@@ -1930,8 +1947,16 @@ export function useThreads({
             label: "thread/list response",
             payload: response,
           });
-          const result = (response.result ?? response) as Record<string, unknown>;
-          // Handle both formats: { result: { data: [...] } } and { threads: [...] }
+          const top = (response.result ?? response) as Record<string, unknown>;
+          const nested = top.result;
+          const result =
+            !Array.isArray(top.data) &&
+            !Array.isArray(top.threads) &&
+            nested &&
+            typeof nested === "object" &&
+            !Array.isArray(nested)
+              ? (nested as Record<string, unknown>)
+              : top;
           const data = Array.isArray(result?.data)
             ? (result.data as Record<string, unknown>[])
             : Array.isArray(result?.threads)
@@ -1939,8 +1964,15 @@ export function useThreads({
               : Array.isArray(response.threads)
                 ? (response.threads as Record<string, unknown>[])
                 : [];
-          const nextCursor =
-            (result?.nextCursor ?? result?.next_cursor ?? result?.cursor ?? null) as string | null;
+          const rawCursor = result?.nextCursor ?? result?.next_cursor ?? result?.cursor ?? null;
+          const nextCursor = typeof rawCursor === "string" && rawCursor.length > 0 ? rawCursor : null;
+          if (nextCursor && nextCursor === cursor) {
+            cursor = null;
+            matchingThreads.push(
+              ...data.filter((thread) => String(thread?.cwd ?? "") === workspace.path),
+            );
+            break;
+          }
           matchingThreads.push(
             ...data.filter(
               (thread) => String(thread?.cwd ?? "") === workspace.path,
@@ -2003,12 +2035,18 @@ export function useThreads({
         ) {
           // In-flight thread list after workspace removal — expected backend failure.
         } else {
+          const message = error instanceof Error ? error.message : String(error);
+          dispatch({
+            type: "setThreadListError",
+            workspaceId: workspace.id,
+            error: message.trim() || "Could not load agents.",
+          });
           onDebug?.({
             id: `${Date.now()}-client-thread-list-error`,
             timestamp: Date.now(),
             source: "error",
             label: "thread/list error",
-            payload: error instanceof Error ? error.message : String(error),
+            payload: message,
           });
         }
       } finally {
@@ -2028,13 +2066,63 @@ export function useThreads({
         return;
       }
       let threadId = activeThreadId;
-      if (!threadId) {
-        threadId = await startThread();
+      let openError = "";
+      try {
         if (!threadId) {
-          return;
+          threadId = await startThread();
+          if (!threadId) {
+            openError = "Could not open a thread for this message.";
+          }
+        } else if (!loadedThreads.current[threadId]) {
+          await resumeThreadForWorkspace(activeWorkspace.id, threadId);
         }
-      } else if (!loadedThreads.current[threadId]) {
-        await resumeThreadForWorkspace(activeWorkspace.id, threadId);
+      } catch (error) {
+        openError = error instanceof Error ? error.message : String(error);
+      }
+      if (!threadId) {
+        openError = openError || "Could not open a thread for this message.";
+      }
+      if (!threadId) {
+        await message(openError.trim() || "Could not open a thread for this message.", {
+          title: "Agent",
+          kind: "error",
+        });
+        return;
+      }
+      if (openError) {
+        const visibleThreadId = threadId;
+        const messageText = text.trim();
+        dispatch({
+          type: "ensureThread",
+          workspaceId: activeWorkspace.id,
+          threadId: visibleThreadId,
+          workspaceName: workspaceDisplayName(activeWorkspace.id),
+        });
+        dispatch({
+          type: "setActiveThreadId",
+          workspaceId: activeWorkspace.id,
+          threadId: visibleThreadId,
+        });
+        dispatch({ type: "addUserMessage", threadId: visibleThreadId, text: messageText });
+        dispatch({
+          type: "setThreadName",
+          workspaceId: activeWorkspace.id,
+          threadId: visibleThreadId,
+          name: previewThreadName(
+            messageText,
+            pirateAgentFallbackLabel({
+              threadId: visibleThreadId,
+              workspaceId: activeWorkspace.id,
+              workspaceName: activeWorkspace.name,
+            }),
+          ),
+        });
+        dispatch({
+          type: "addAssistantMessage",
+          threadId: visibleThreadId,
+          text: openError.trim() || "Could not open a thread for this message.",
+        });
+        return;
       }
 
       stoppedThreadsRef.current.delete(threadId);
@@ -2143,6 +2231,7 @@ export function useThreads({
       startThread,
       resumeThreadForWorkspace,
       remapThread,
+      workspaceDisplayName,
     ],
   );
 
@@ -2189,12 +2278,24 @@ export function useThreads({
         payload: response,
       });
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      stopRequestedRef.current.delete(activeThreadId);
+      stoppedThreadsRef.current.delete(activeThreadId);
+      dispatch({ type: "markProcessing", threadId: activeThreadId, isProcessing: true });
+      if (activeTurnId) {
+        dispatch({ type: "setActiveTurnId", threadId: activeThreadId, turnId: activeTurnId });
+      }
+      dispatch({
+        type: "addAssistantMessage",
+        threadId: activeThreadId,
+        text: message.trim() || "Stop did not reach the agent.",
+      });
       onDebug?.({
         id: `${Date.now()}-client-turn-interrupt-error`,
         timestamp: Date.now(),
         source: "error",
         label: "turn/interrupt error",
-        payload: error instanceof Error ? error.message : String(error),
+        payload: message,
       });
     }
   }, [activeThreadId, activeWorkspace, onDebug, state.activeTurnIdByThread]);
@@ -2285,7 +2386,14 @@ export function useThreads({
       }
       dispatch({ type: "setActiveThreadId", workspaceId: targetId, threadId });
       if (threadId) {
-        void resumeThreadForWorkspace(targetId, threadId, true);
+        void resumeThreadForWorkspace(targetId, threadId, true).catch((error: unknown) => {
+          const text = error instanceof Error ? error.message : String(error);
+          dispatch({
+            type: "addAssistantMessage",
+            threadId,
+            text: text.trim() || "Could not resume this agent.",
+          });
+        });
       }
     },
     [activeWorkspaceId, resumeThreadForWorkspace],
@@ -2338,6 +2446,7 @@ export function useThreads({
     threadsByWorkspace: state.threadsByWorkspace,
     threadStatusById: state.threadStatusById,
     threadListLoadingByWorkspace: state.threadListLoadingByWorkspace,
+    threadListErrorByWorkspace: state.threadListErrorByWorkspace,
     activeTurnIdByThread: state.activeTurnIdByThread,
     tokenUsageByThread: state.tokenUsageByThread,
     rateLimitsByWorkspace: state.rateLimitsByWorkspace,

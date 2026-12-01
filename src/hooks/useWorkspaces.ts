@@ -17,6 +17,8 @@ type UseWorkspacesOptions = {
 
 const DIALOG_ERR_MAX = 500;
 
+let connectErrorDialog: Promise<unknown> | null = null;
+
 function errorTextForDialog(error: unknown, max: number) {
   const text = error instanceof Error ? error.message : String(error);
   return text.length > max ? `${text.slice(0, max)}…` : text;
@@ -29,6 +31,7 @@ export function useWorkspaces(options: UseWorkspacesOptions = {}) {
   const [sessionReadyIds, setSessionReadyIds] = useState(() => new Set<string>());
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
   const { onDebug } = options;
 
   /** After a successful connect+list (or app-server ready), server `connected` can still be false. */
@@ -71,11 +74,14 @@ export function useWorkspaces(options: UseWorkspacesOptions = {}) {
         return entries.some((entry) => entry.id === prev) ? prev : null;
       });
       setHasLoaded(true);
+      setWorkspaceLoadError(null);
       return entries;
     } catch (err) {
+      const text = err instanceof Error ? err.message : String(err);
       console.error("Failed to load workspaces", err);
+      setWorkspaceLoadError(text.trim() || "Could not load workspaces.");
       setHasLoaded(true);
-      throw err;
+      return undefined;
     }
   }, []);
 
@@ -161,6 +167,16 @@ export function useWorkspaces(options: UseWorkspacesOptions = {}) {
           label: "workspace/connect error",
           payload: error instanceof Error ? error.message : String(error),
         });
+        if (!connectErrorDialog) {
+          const text = `${entry.name}: ${errorTextForDialog(error, DIALOG_ERR_MAX)}`;
+          connectErrorDialog = message(text, {
+            title: "Workspace",
+            kind: "error",
+          }).finally(() => {
+            connectErrorDialog = null;
+          });
+        }
+        await connectErrorDialog;
         throw error;
       }
     },
@@ -252,7 +268,10 @@ export function useWorkspaces(options: UseWorkspacesOptions = {}) {
           label: "workspace/settings error",
           payload: msg,
         });
-        throw error;
+        await message(errorTextForDialog(error, DIALOG_ERR_MAX), {
+          title: "Workspace",
+          kind: "error",
+        });
       }
     },
     [onDebug],
@@ -270,6 +289,7 @@ export function useWorkspaces(options: UseWorkspacesOptions = {}) {
     removeWorkspace,
     updateWorkspaceSettings,
     hasLoaded,
+    workspaceLoadError,
     refreshWorkspaces,
   };
 }

@@ -203,6 +203,7 @@ export type CommandCenterViewProps = {
   tokenUsageByThread: Record<string, ThreadTokenUsage>;
   planByThread: Record<string, TurnPlan | null>;
   threadListLoadingByWorkspace: Record<string, boolean>;
+  threadListErrorByWorkspace: Record<string, string | null>;
   /** Live turn diff from app-server `turn/diff/updated`, keyed by thread id. */
   turnDiffByThread: Record<string, string>;
   approvals: ApprovalRequest[];
@@ -215,6 +216,7 @@ export type CommandCenterViewProps = {
   onOpenInspectorDiff: () => void;
   /** Pick a folder and register another workspace (map-integrated). */
   onAddWorkspace?: () => void;
+  workspaceLoadError?: string | null;
   /** Map workspace zone / thread card context: start a new agent thread. */
   onNewThreadInWorkspace?: (workspaceId: string) => void | Promise<void>;
   /** New agent in the map-focused workspace (keyboard N from map). */
@@ -276,6 +278,7 @@ function CommandCenterFlow(props: CommandCenterViewProps) {
     tokenUsageByThread,
     planByThread,
     threadListLoadingByWorkspace,
+    threadListErrorByWorkspace,
     turnDiffByThread,
     approvals,
     modelBadge,
@@ -286,6 +289,7 @@ function CommandCenterFlow(props: CommandCenterViewProps) {
     onOpenInspectorChat,
     onOpenInspectorDiff,
     onAddWorkspace,
+    workspaceLoadError = null,
     onNewThreadInWorkspace,
     onNewThreadInActiveWorkspace,
     onRemoveWorkspace,
@@ -2179,10 +2183,12 @@ function CommandCenterFlow(props: CommandCenterViewProps) {
             {workspacesSorted.length === 0 ? (
               <div className="cc-map-empty-hint" role="status" aria-live="polite">
                 <div className="cc-map-empty-hint__card">
-                  <p className="cc-map-empty-hint__title">Add a workspace</p>
+                  <p className="cc-map-empty-hint__title">
+                    {workspaceLoadError ? "Could not load workspaces" : "Add a workspace"}
+                  </p>
                   <p className="cc-map-empty-hint__body">
-                    A workspace is a project folder. After it is on the map, send an agent the first
-                    message.
+                    {workspaceLoadError ??
+                      "A workspace is a project folder. After it is on the map, send an agent the first message."}
                   </p>
                   {onAddWorkspace ? (
                     <div className="cc-map-onboarding-actions">
@@ -2204,6 +2210,13 @@ function CommandCenterFlow(props: CommandCenterViewProps) {
                       This browser tab cannot open a folder. Use the Caret app.
                     </p>
                   )}
+                </div>
+              </div>
+            ) : workspaceLoadError ? (
+              <div className="cc-map-empty-hint" role="alert">
+                <div className="cc-map-empty-hint__card">
+                  <p className="cc-map-empty-hint__title">Could not refresh workspaces</p>
+                  <p className="cc-map-empty-hint__body">{workspaceLoadError}</p>
                 </div>
               </div>
             ) : null}
@@ -2417,6 +2430,11 @@ function CommandCenterFlow(props: CommandCenterViewProps) {
               filter={triageFilter}
               onFilterChange={setTriageFilter}
               onSelectEntry={onEventLogSelectEntry}
+              listError={
+                activeWorkspaceId
+                  ? threadListErrorByWorkspace[activeWorkspaceId] ?? null
+                  : null
+              }
             />
           </>
         ) : null}
