@@ -25,7 +25,7 @@ Running four or five coding agents in parallel turns into tab management: which 
 - **Keyboard first.** `⌘K` command palette, `Ctrl+D` / `Ctrl+G` / `Ctrl+L` to toggle Changes, the agent dock and triage, `Ctrl+N` to start a new agent.
 - **On-device dictation.** Hold-to-talk speech input running Parakeet TDT through ONNX Runtime inside the app, with no audio leaving the machine.
 - **Built-in terminal.** A PTY-backed shell in the debug panel, next to a live log of every event the agent runtime emits.
-- **Runtime.** The desktop workflow runs local Cursor agents.
+- **Runtime.** The desktop workflow runs local Cursor agents. **Cloud agents…** in the command palette starts a cloud agent on an https repository. The work item’s external attempts list states what each source can stream, stop, and prove.
 
 ![Close-up of the command map: four islands named storefront, payments-api, design-system and docs-site, each with agent figures, task labels and READY badges](docs/map.png)
 

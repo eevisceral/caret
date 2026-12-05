@@ -3602,6 +3602,7 @@ async fn list_external_attempts(
 fn get_provider_capabilities() -> Vec<external_attempts::ProviderCapabilities> {
     vec![
         external_attempts::local_runtime_capabilities(),
+        external_attempts::cloud_runtime_capabilities(),
         external_attempts::external_capabilities(),
         external_attempts::github_actions_capabilities(),
     ]

@@ -7,6 +7,7 @@ import {
   getCandidateIntegrationTarget,
   getWorkCandidateDiff,
   integrateWorkCandidate,
+  getProviderCapabilities,
   listExternalAttempts,
   observeGitHubWorkflow,
   listWorkItems,
@@ -18,6 +19,7 @@ import {
   updateWorkCandidate,
   type CandidateCheckEvidence,
   type ExternalAttempt,
+  type ProviderCapabilities,
   type Goal,
   type WorkItemDetails,
 } from "../services/tauri";
@@ -28,6 +30,7 @@ export function WorkItemEditor({ workspaceId, threadId, isolated }: {
   isolated: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [capabilities, setCapabilities] = useState<ProviderCapabilities[] | null>(null);
   const [draft, setDraft] = useState<WorkItemDetails | null>(null);
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
@@ -286,6 +289,16 @@ export function WorkItemEditor({ workspaceId, threadId, isolated }: {
     return () => { current = false; };
   }, [open, threadId, workspaceId]);
 
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    void getProviderCapabilities().then(
+      (rows) => { if (current) setCapabilities(rows); },
+      () => { if (current) setCapabilities([]); },
+    );
+    return () => { current = false; };
+  }, [open]);
+
   return (
     <details className="caret-work-item" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>Work item</summary>
@@ -430,6 +443,16 @@ export function WorkItemEditor({ workspaceId, threadId, isolated }: {
       {open ? (
         <details className="caret-external-attempts">
           <summary>External attempts ({attempts?.length ?? 0})</summary>
+          {capabilities && capabilities.length > 0 ? (
+            <ul>
+              {capabilities.map((source) => (
+                <li key={source.id}>
+                  {source.label}. {source.launch}. {source.usage}
+                  {source.cancel.explanation ? ` ${source.cancel.explanation}` : ""}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {attempts && attempts.length > 0 ? (
             <ul>
               {attempts.slice().reverse().map((attempt) => (

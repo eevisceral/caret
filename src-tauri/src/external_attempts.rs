@@ -224,6 +224,26 @@ pub(crate) fn observe_workflow(
     Ok(attempt)
 }
 
+pub(crate) fn cloud_runtime_capabilities() -> ProviderCapabilities {
+    ProviderCapabilities {
+        id: "cursor-cloud".to_owned(),
+        label: "Cursor cloud agents (@cursor/sdk)".to_owned(),
+        launch: "Cloud agents in the command palette".to_owned(),
+        stream: true,
+        history: false,
+        cancel: CancelCapability {
+            supported: true,
+            explanation: Some(
+                "Stop applies only to the turn that is running in the Cloud agents panel."
+                    .to_owned(),
+            ),
+        },
+        usage: "Token events from the run when reported. Dollar cost is unknown.".to_owned(),
+        evidence: "A pull request when the launch asked for one. Not a local candidate commit."
+            .to_owned(),
+    }
+}
+
 pub(crate) fn github_actions_capabilities() -> ProviderCapabilities {
     ProviderCapabilities {
         id: "github-actions".to_owned(),
@@ -318,5 +338,9 @@ mod tests {
             .explanation
             .as_deref()
             .is_some_and(|text| text.contains("outside Caret's control")));
+        let cloud = cloud_runtime_capabilities();
+        assert!(cloud.stream);
+        assert!(cloud.cancel.supported);
+        assert!(cloud.usage.contains("Dollar cost is unknown"));
     }
 }
