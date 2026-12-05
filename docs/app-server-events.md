@@ -122,7 +122,7 @@ Older Caret backends (**removed on `main`**) spawned the **`agent`** binary with
 **Acceptance criteria (product):**
 
 1. Under **Session options → Access**, it is obvious what stronger permissions mean (**read-only** vs workspace-default vs **full-access**) and why **`CURSOR_API_KEY`** may be required.
-2. **`per-step Approve/Decline` toasts** appear when **`app-server-event`** delivers a `method` ending in **`requestApproval`** with IDs **`useThreads`** can pair with **`respond_to_server_request`** (SDK emits these via **`run.stream()`** → **`item/permissions/requestApproval`** in **`sdkEventMirror.ts`**).
+2. **`per-step Approve/Decline` toasts** appear when **`app-server-event`** delivers a `method` ending in **`requestApproval`**. The current sidecar does not emit those methods, and **`respondPermission`** returns an error, so the toasts have nothing to approve.
 3. The product does **not** fabricate approvals from **`cursor/streamUnknown`** passthrough noise.
 4. When approval surfaces *do* fire, summaries stay readable (**`ApprovalToasts.tsx`**).
 5. Spike docs stay clearly labeled **CLI / historical** versus **SDK** **here** and in [cursor-agent-cli-spike](./strategy/cursor-agent-cli-spike.md).

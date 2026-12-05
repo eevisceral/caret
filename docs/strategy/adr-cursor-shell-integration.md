@@ -26,15 +26,15 @@ Caret inherits from the historical upstream monitor but targets Cursor’s agent
 - Adapter work is expected and first-class; “make upstream hook compile” without an adapter is not sufficient when contracts differ.
 - E2E verification is a release gate for IPC/matrix rows, reducing half-integrated UX.
 - Rust refactors stay smaller in scope; large upstream porting of crate boundaries is out of band.
-- Optional Cloud Agents API integrations are feature-flagged (`VITE_ENABLE_CLOUD_AGENTS=1`) and must not affect default local **`@cursor/sdk`** behavior when disabled.
+- Cloud agents use the same `@cursor/sdk` sidecar as local agents (`Agent.create({ cloud })`, `bc-` ids). They do not call `api.cursor.com` from the webview.
 
 ## Integration posture (2026)
 
 - **`caret-agent-sdk`** (**`node`** **`@cursor/sdk`**) + Rust **`SdkBridge`** + **`app-server-event`** emission + **`invoke` parity** (**`send_user_message`, `list_threads`, …**) = canonical **cwd** desktop orchestration.
-- **`https://api.cursor.com`** Cloud Agents API = optional remote/GitHub-oriented surface (`VITE_ENABLE_CLOUD_AGENTS`); must not change default Node SDK behavior when disabled.
-- **`start_review`** still returns an explicit stub (no merged in-app GitHub-style review IPC). **`respond_to_server_request`** invokes the **`caret-agent-sdk`** sidecar (**`respondPermission`** → **`SDKAgent.send`**) for approval / user-input follow-ups; piping JSON-RPC to historical **`stream-json`** subprocess stdin is documented only under **`cursor-agent-cli-spike`**.
+- Cloud launch, follow-up, and stop are `list_cloud_agents`, `launch_cloud_agent`, `prompt_cloud_agent`, and `stop_cloud_agent`. Local turns stay on `send_user_message`.
+- **`start_review`** sends the review instructions as a normal turn. **`respond_to_server_request`** reaches the sidecar as **`respondPermission`**, which returns an error. This runtime does not accept a tool-approval reply. The old **`stream-json`** stdin path is only in **`cursor-agent-cli-spike`**.
 - **ACP** (`agent acp`) remains an alternate documented protocol vs **`@cursor/sdk`** approvals.
-- References: `@cursor/sdk` **[TypeScript SDK](https://cursor.com/docs/sdk/typescript)**, Cursor **[Cloud Agents API](https://cursor.com/docs/cloud-agent/api/overview)**, **`agent`** CLI spike doc for terminal-only archaeology.
+- References: `@cursor/sdk` **[TypeScript SDK](https://docs.grok.com/build/agents-window/sdk/typescript)**, Cursor **[Cloud Agents API](https://cursor.com/docs/cloud-agent/api/overview)**, **`agent`** CLI spike doc for terminal-only archaeology.
 
 ## Non-goals (this initiative)
 

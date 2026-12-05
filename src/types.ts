@@ -363,8 +363,6 @@ export type AppSettings = {
    * stored settings files type-check and migrate on the Rust side.
    */
   cursorCloudApiKey?: string | null;
-  /** Optional override for `https://api.cursor.com` (empty/null = default). */
-  cursorCloudAgentsBaseUrl: string | null;
   /** Local team-service URL (http://127.0.0.1:port); null = not configured. */
   caretServiceUrl?: string | null;
   /**

@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export type ScreenId =
   | "board"
+  | "cloud"
   | "strategy"
   | "assignments"
   | "team-service"

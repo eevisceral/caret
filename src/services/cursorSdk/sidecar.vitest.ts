@@ -58,6 +58,26 @@ function openSidecar(apiKey = "test-key") {
   };
 }
 
+test("launches a cloud agent on an https repository and refuses any other URL", async () => {
+  const sidecar = openSidecar();
+  try {
+    sidecar.send({ id: "bad", op: "launchCloudAgent", repoUrl: "file:///tmp/repo" });
+    const rejected = await sidecar.read(({ reply }) => reply?.id === "bad");
+    expect(rejected.reply?.payload.error).toBe("Repository must be an https URL.");
+    sidecar.send({
+      id: "launch",
+      op: "launchCloudAgent",
+      repoUrl: "https://github.com/acme/api",
+      startingRef: "main",
+      autoCreatePR: true,
+    });
+    const launched = await sidecar.read(({ reply }) => reply?.id === "launch");
+    expect(launched.reply?.payload.agentId).toBe("bc-fixture");
+  } finally {
+    sidecar.close();
+  }
+});
+
 const start = (id: string, text: string) => ({
   id,
   op: "sendPrompt",

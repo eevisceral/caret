@@ -10,6 +10,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test("a failed board load names the error instead of staying on Loading", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const workspace = { id: "repo", name: "Checkout", path: "/repo", connected: false, settings: { sidebarCollapsed: false } };
+  vi.mocked(readBoard).mockRejectedValue(new Error("board store is unreadable"));
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<BoardPanel
+      workspaces={[workspace]} activeWorkspaceId="repo" teamAvailable={false} isTop
+      onClose={vi.fn()} onOpenTeamService={vi.fn()} onDraftAgent={vi.fn()}
+    />));
+    expect(host.textContent).toContain("board store is unreadable");
+    expect(host.textContent).not.toContain("Loading board");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
 test("opens a workspace task, claims it, and hands the thread to the isolated-agent draft", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const actor = { id: "desktop", label: "Local operator" };

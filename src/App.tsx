@@ -56,6 +56,11 @@ const TeamServicePanel = lazy(() =>
 const BoardPanel = lazy(() =>
   import("./components/command-center/BoardPanel").then(({ BoardPanel }) => ({ default: BoardPanel })),
 );
+const CloudAgentsPanel = lazy(() =>
+  import("./components/command-center/CloudAgentsPanel").then(({ CloudAgentsPanel }) => ({
+    default: CloudAgentsPanel,
+  })),
+);
 const StrategyHud = lazy(() =>
   import("./components/command-center/StrategyHud").then((m) => ({
     default: m.StrategyHud,
@@ -1926,6 +1931,7 @@ function CursorAppShell() {
                   onToggleMapGitDiff={toggleMapGitDiff}
                   onAddWorkspace={() => void handleAddWorkspace()}
                   onOpenBoard={() => screens.push("board")}
+                  onOpenCloud={() => screens.push("cloud")}
                   onOpenAssignments={() => screens.push("assignments")}
                   onOpenStrategy={() => screens.push("strategy")}
                   onOpenTeamService={() => screens.push("team-service")}
@@ -2031,6 +2037,14 @@ function CursorAppShell() {
               onOpenTeamService={() => screens.push("team-service")}
               isTop={screens.isTop("board")}
               onDraftAgent={draftAgentFromBoard}
+            />
+          </Suspense>
+        ) : null}
+        {screens.isOpen("cloud") ? (
+          <Suspense fallback={null}>
+            <CloudAgentsPanel
+              onClose={() => screens.close("cloud")}
+              isTop={screens.isTop("cloud")}
             />
           </Suspense>
         ) : null}

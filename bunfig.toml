@@ -1,2 +1,5 @@
+# The sidecar pins the current @cursor/sdk as soon as it publishes.
+minimumReleaseAgeExcludes = ["@cursor/sdk"]
+
 [test]
 preload = ["./test/bun-test-preload.ts"]

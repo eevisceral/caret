@@ -172,7 +172,7 @@ function Channel({ workspace, team, active, onDraftAgent }: {
             setSelectedId(null);
             setError("");
           }}>New thread</button>
-          {!threads ? <p role="status">Loading board…</p> : null}
+          {!threads && !error ? <p role="status">Loading board…</p> : null}
           {threads?.length === 0 ? <p>No threads yet.</p> : null}
           {threads?.map((thread) => (
             <button type="button" key={thread.id} aria-current={selectedId === thread.id ? "true" : undefined}
@@ -190,7 +190,11 @@ function Channel({ workspace, team, active, onDraftAgent }: {
         <section className="caret-board__detail" aria-label="Thread">
           {creating ? <CreateThread busy={busy} submit={submit} /> : selected ? (
             <ThreadDetail key={selected.id} thread={selected} actor={actor} busy={busy} submit={submit} draft={draft} />
-          ) : selectedId ? <p role="status">Loading thread…</p> : (
+          ) : selectedId && threads?.some((thread) => thread.id === selectedId) ? (
+            <p role="status">Loading thread…</p>
+          ) : selectedId ? (
+            <p>That thread is no longer on the board.</p>
+          ) : (
             <p>Select a thread or start a discussion.</p>
           )}
         </section>

@@ -5,7 +5,7 @@ Living checklist: **upstream UI/hook expectations** vs **Cursor shell** (`src-ta
 The app barrel (`src/services/tauri.ts`) re-exports **only**:
 - `cursorIpc.ts` — Rust `generate_handler!` parity commands (including **workspace** invokes: this is the public JS surface for workspace IPC, alongside the matching Rust commands)
 - `supportedSurface.ts` — small vetted subset (including re-exports whose implementations still live in `upstreamSurface.ts` where Rust parity is pending)
-- `cloudAgents.ts` — cloud agent helpers aligned with the Cursor shell
+- `cloudAgents.ts` — SDK cloud agent launch, list, follow-up, and stop
 
 **Workspace (public API).** The supported contract is **`cursorIpc` + registered Rust commands** for workspace operations. The barrel does **not** expose a separate re-export of upstream-only workspace utilities; clone/worktree/IDE-style helpers live outside this path (deferred or Track B) unless and until they are wrapped in `cursorIpc` or the barrel’s three modules.
 
@@ -37,7 +37,7 @@ The app barrel (`src/services/tauri.ts`) re-exports **only**:
 |---------|--------|-------|
 | **`start_review`** | Inline prompt | Sends review instructions through the normal turn path. |
 | **`respond_to_server_request`** | Unsupported by the current runtime | The sidecar returns an explicit error when asked to respond to a tool approval. |
-| **Cloud Agents (`cloudAgents.ts`)** | Experimental client | The HTTP helper is feature-gated. The desktop shell currently launches and follows local agent runs. |
+| **Cloud Agents** | SDK runtime | Command palette **Cloud agents…** launches a `@cursor/sdk` cloud agent (`bc-` id) on an https repository, streams the run, and sends follow-ups. |
 | **`agent_cli_version`** | Implemented | Returns the pinned **`@cursor/sdk`** semver (from **`caret-agent-sdk/package.json`**). JS **`getAgentCliVersion`** unchanged by name—UI shows SDK version instead of **`agent --version`**. |
 | **`agent_cli_update`** | Stub | Bump **`@cursor/sdk`** in **`caret-agent-sdk/package.json`**, reinstall bundle; no **`agent update`** subprocess. |
 

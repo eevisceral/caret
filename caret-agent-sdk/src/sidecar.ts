@@ -3,7 +3,7 @@
  * Cursor @cursor/sdk bridge for Caret: reads JSON-RPC lines on stdin,
  * emits envelope lines on stdout for Tauri (see cursor_sdk_sidecar.rs).
  */
-import { Agent, Cursor, type Run } from "@cursor/sdk";
+import { Agent, Cursor, type Run, type SDKAgent, type SDKConnectionState } from "@cursor/sdk";
 import path from "node:path";
 import * as readline from "node:readline";
 import { restoreConversation } from "./history.ts";
@@ -33,6 +33,15 @@ type Op =
   | { op: "ping"; id: string }
   | { op: "prepareAssignment"; id: string; workspaceId: string; threadId: string; cwd: string }
   | { op: "listAgents"; id: string; cwd: string; cursor?: string | null; limit?: number }
+  | { op: "listCloudAgents"; id: string; cursor?: string | null; limit?: number }
+  | {
+      op: "launchCloudAgent";
+      id: string;
+      repoUrl: string;
+      startingRef?: string | null;
+      autoCreatePR?: boolean;
+      model?: string | null;
+    }
   | { op: "listModels"; id: string }
   | { op: "sdkVersions"; id: string }
   | { op: "checkApiKey"; id: string }
@@ -70,7 +79,7 @@ type Op =
       result?: unknown;
     };
 
-const agents = new Map<string, import("@cursor/sdk").SDKAgent>();
+const agents = new Map<string, SDKAgent>();
 type ActiveRun = {
   turnId: string;
   run?: Promise<Run>;
@@ -83,12 +92,32 @@ function requestCancellation(handle: ActiveRun): Promise<void> {
     return Promise.reject(new Error("The agent is still starting."));
   }
   handle.cancellation ??= handle.run
-    .then((run) => run.cancel())
+    .then(async (run) => {
+      if (!run.supports("cancel")) {
+        throw new Error(run.unsupportedReason("cancel") ?? "This run cannot be cancelled.");
+      }
+      await run.cancel();
+    })
     .catch((error: unknown) => {
       handle.cancellation = undefined;
       throw error;
     });
   return handle.cancellation;
+}
+
+function noteConnection(workspaceId: string, state: SDKConnectionState) {
+  if (state.state === "reconnecting") {
+    envelopeEvent(
+      caretStderrLine(
+        workspaceId,
+        `[sdk] reconnecting to Cursor (attempt ${state.attempt})\n`,
+      ),
+    );
+  }
+}
+
+async function disposeAgent(agent: SDKAgent) {
+  await agent[Symbol.asyncDispose]();
 }
 
 function sessKey(workspaceId: string, threadId: string) {
@@ -131,9 +160,15 @@ function sandboxForAccess(access_mode?: string | null): { sandboxOptions?: { ena
   return {};
 }
 
-function localWorkspace(cwd: string, access_mode?: string | null) {
+function localWorkspace(cwd: string, access_mode?: string | null, workspaceId?: string) {
   const abs = path.resolve(cwd);
-  return { cwd: abs, ...sandboxForAccess(access_mode) };
+  return {
+    cwd: abs,
+    ...sandboxForAccess(access_mode),
+    ...(workspaceId
+      ? { onConnectionStateChange: (state: SDKConnectionState) => noteConnection(workspaceId, state) }
+      : {}),
+  };
 }
 
 async function getOrAttachAgent(opts: {
@@ -144,7 +179,7 @@ async function getOrAttachAgent(opts: {
   access_mode?: string | null;
   pendingNew: boolean;
   skipResume: boolean;
-}): Promise<{ agent: import("@cursor/sdk").SDKAgent; activeThreadId: string }> {
+}): Promise<{ agent: SDKAgent; activeThreadId: string }> {
   const provisionalKey = sessKey(opts.workspaceId, opts.threadId);
   let agent = agents.get(provisionalKey);
   let activeThreadId = opts.threadId;
@@ -159,15 +194,27 @@ async function getOrAttachAgent(opts: {
     throw new Error("CURSOR_API_KEY is not set — add Cursor Integrations API key or app settings.");
   }
 
+  const cloudThread = opts.threadId.startsWith("bc-");
   const createNew =
-    opts.pendingNew || opts.skipResume || opts.threadId === "" || opts.threadId === "new";
+    !cloudThread &&
+    (opts.pendingNew || opts.skipResume || opts.threadId === "" || opts.threadId === "new");
+
+  if (cloudThread) {
+    agent = await Agent.resume(opts.threadId, {
+      apiKey: ak,
+      model: modelSelection(opts.model),
+    });
+    activeThreadId = agent.agentId;
+    agents.set(sessKey(opts.workspaceId, activeThreadId), agent);
+    return { agent, activeThreadId };
+  }
 
   if (createNew) {
     const model = modelSelection(opts.model) ?? COMPOSER_STANDARD;
     agent = await Agent.create({
       apiKey: ak,
       model,
-      local: localWorkspace(opts.cwd, opts.access_mode),
+      local: localWorkspace(opts.cwd, opts.access_mode, opts.workspaceId),
     });
     const rid = agent.agentId;
     agents.set(sessKey(opts.workspaceId, rid), agent);
@@ -181,7 +228,7 @@ async function getOrAttachAgent(opts: {
 
   agent = await Agent.resume(opts.threadId, {
     apiKey: ak,
-    local: localWorkspace(opts.cwd, undefined),
+    local: localWorkspace(opts.cwd, undefined, opts.workspaceId),
     model: modelSelection(opts.model),
   });
   activeThreadId = agent.agentId;
@@ -220,6 +267,62 @@ async function handleLine(lineRaw: string) {
           skipResume: false,
         });
         reply(id, { threadId: activeThreadId });
+        break;
+      }
+      case "listCloudAgents": {
+        const ak = apiKey();
+        if (!ak) {
+          reply(id, { error: "Open the composer’s session options to save a Cursor API key." });
+          break;
+        }
+        const { items, nextCursor } = await Agent.list({
+          runtime: "cloud",
+          apiKey: ak,
+          cursor: msg.cursor ?? undefined,
+          limit: msg.limit ?? 30,
+        });
+        reply(id, {
+          result: {
+            agents: items.map((item) => ({
+              id: item.agentId,
+              name: item.name,
+              summary: item.summary,
+              status: item.status ?? "finished",
+            })),
+            nextCursor: nextCursor ?? null,
+          },
+        });
+        break;
+      }
+      case "launchCloudAgent": {
+        const ak = apiKey();
+        if (!ak) {
+          reply(id, { error: "Open the composer’s session options to save a Cursor API key." });
+          break;
+        }
+        const repoUrl = msg.repoUrl.trim();
+        let parsed: URL;
+        try {
+          parsed = new URL(repoUrl);
+        } catch {
+          reply(id, { error: "Repository must be an https URL." });
+          break;
+        }
+        if (parsed.protocol !== "https:") {
+          reply(id, { error: "Repository must be an https URL." });
+          break;
+        }
+        const startingRef = msg.startingRef?.trim();
+        const agent = await Agent.create({
+          apiKey: ak,
+          model: modelSelection(msg.model) ?? COMPOSER_STANDARD,
+          cloud: {
+            repos: [{ url: repoUrl, ...(startingRef ? { startingRef } : {}) }],
+            autoCreatePR: msg.autoCreatePR !== false,
+          },
+        });
+        agents.set(sessKey("cloud", agent.agentId), agent);
+        reply(id, { agentId: agent.agentId });
         break;
       }
       case "listAgents": {
@@ -316,7 +419,7 @@ async function handleLine(lineRaw: string) {
         }
         const ag = agents.get(k);
         if (ag) {
-          ag.close();
+          await disposeAgent(ag);
           for (const [key, value] of agents) {
             if (value === ag) agents.delete(key);
           }
@@ -508,4 +611,12 @@ const rl = readline.createInterface({
 rl.on("line", (line) => {
   if (!line.trim()) return;
   void handleLine(line);
+});
+
+rl.on("close", () => {
+  const open = [...new Set(agents.values())];
+  agents.clear();
+  void Promise.all(open.map((agent) => disposeAgent(agent).catch(() => undefined))).then(() =>
+    Agent.disposeLocalStores(),
+  );
 });

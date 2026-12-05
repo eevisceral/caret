@@ -26,6 +26,7 @@ export type CommandPaletteProps = {
 
   onAddWorkspace?: () => void;
   onOpenBoard?: () => void;
+  onOpenCloud?: () => void;
   onOpenAssignments?: () => void;
   onOpenStrategy?: () => void;
   onOpenTeamService?: () => void;
@@ -103,6 +104,7 @@ export function CommandPalette({
   activeThreadId,
   onAddWorkspace,
   onOpenBoard,
+  onOpenCloud,
   onOpenAssignments,
   onOpenStrategy,
   onOpenTeamService,
@@ -228,6 +230,11 @@ export function CommandPalette({
     if (onOpenBoard) {
       pushAction("board", "Open Board", "Workspace discussions and claimable tasks", undefined,
         ["board", "channels", "messages", "tasks", "handoff"], onOpenBoard);
+    }
+
+    if (onOpenCloud) {
+      pushAction("cloud", "Cloud agents…", "Run a task on a GitHub repository and open a pull request", undefined,
+        ["cloud", "remote", "github", "pull request", "bc"], onOpenCloud);
     }
 
     if (onOpenAssignments) {
@@ -485,6 +492,7 @@ export function CommandPalette({
     activeThreadId,
     onAddWorkspace,
     onOpenBoard,
+    onOpenCloud,
   onOpenAssignments,
     onOpenStrategy,
     onOpenTeamService,

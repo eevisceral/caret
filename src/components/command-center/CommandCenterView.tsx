@@ -216,6 +216,7 @@ export type CommandCenterViewProps = {
   onAddWorkspace?: () => void;
   /** Open the recurring-assignments panel (palette + panel). */
   onOpenBoard?: () => void;
+  onOpenCloud?: () => void;
   onOpenAssignments?: () => void;
   /** Open the strategy HUD (palette + goal banner). */
   onOpenStrategy?: () => void;
@@ -298,6 +299,7 @@ function CommandCenterFlow(props: CommandCenterViewProps) {
     onOpenInspectorDiff,
     onAddWorkspace,
     onOpenBoard,
+    onOpenCloud,
     onOpenAssignments,
     onOpenStrategy,
     onOpenTeamService,
@@ -2576,6 +2578,10 @@ function CommandCenterFlow(props: CommandCenterViewProps) {
             : undefined
         }
         canCycleTriageFilter={!logCollapsed}
+        onOpenCloud={onOpenCloud ? () => {
+          dismissMapChromeMenus();
+          onOpenCloud();
+        } : undefined}
         onOpenBoard={onOpenBoard ? () => {
           dismissMapChromeMenus();
           onOpenBoard();

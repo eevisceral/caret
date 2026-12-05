@@ -1802,6 +1802,99 @@ async fn start_review(
 }
 
 #[tauri::command]
+async fn list_cloud_agents(state: State<'_, AppState>, app: AppHandle) -> Result<Value, String> {
+    state.sdk_bridge.ensure(&app).await?;
+    let payload = state
+        .sdk_bridge
+        .rpc_json(json!({"op": "listCloudAgents"}))
+        .await?;
+    if let Some(error) = payload.get("error").and_then(|value| value.as_str()) {
+        return Err(error.to_string());
+    }
+    Ok(payload.get("result").cloned().unwrap_or_else(|| json!({"agents":[]})))
+}
+
+#[tauri::command]
+async fn launch_cloud_agent(
+    repo_url: String,
+    starting_ref: Option<String>,
+    auto_create_pr: Option<bool>,
+    model: Option<String>,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<Value, String> {
+    state.sdk_bridge.ensure(&app).await?;
+    let payload = state
+        .sdk_bridge
+        .rpc_json(json!({
+            "op": "launchCloudAgent",
+            "repoUrl": repo_url,
+            "startingRef": starting_ref,
+            "autoCreatePR": auto_create_pr.unwrap_or(true),
+            "model": model,
+        }))
+        .await?;
+    if let Some(error) = payload.get("error").and_then(|value| value.as_str()) {
+        return Err(error.to_string());
+    }
+    let agent_id = payload
+        .get("agentId")
+        .and_then(|value| value.as_str())
+        .ok_or("Cloud launch did not return an agent id.")?;
+    Ok(json!({"agentId": agent_id}))
+}
+
+#[tauri::command]
+async fn prompt_cloud_agent(
+    agent_id: String,
+    text: String,
+    model: Option<String>,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<Value, String> {
+    if !agent_id.starts_with("bc-") {
+        return Err("Cloud follow-up requires a cloud agent id.".to_string());
+    }
+    state.sdk_bridge.ensure(&app).await?;
+    let turn_id = Uuid::new_v4().to_string();
+    let payload = state
+        .sdk_bridge
+        .rpc_json(json!({
+            "op": "sendPrompt",
+            "workspaceId": "cloud",
+            "threadId": agent_id,
+            "cwd": "",
+            "text": text,
+            "model": model,
+            "pending_new_thread": false,
+            "turn_id": turn_id,
+        }))
+        .await?;
+    if let Some(error) = payload.get("error").and_then(|value| value.as_str()) {
+        return Err(error.to_string());
+    }
+    Ok(json!({"turnId": turn_id, "threadId": agent_id}))
+}
+
+#[tauri::command]
+async fn stop_cloud_agent(
+    agent_id: String,
+    turn_id: String,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    state
+        .sdk_bridge
+        .rpc_json(json!({
+            "op": "cancelRun",
+            "workspaceId": "cloud",
+            "threadId": agent_id,
+            "turnId": turn_id,
+        }))
+        .await?;
+    Ok(json!({"success": true}))
+}
+
+#[tauri::command]
 async fn model_list(
     workspace_id: String,
     state: State<'_, AppState>,
@@ -4592,6 +4685,10 @@ pub fn run() {
             git_fetch,
             git_publish,
             model_list,
+            list_cloud_agents,
+            launch_cloud_agent,
+            prompt_cloud_agent,
+            stop_cloud_agent,
             account_rate_limits,
             agent_about,
             agent_cli_version,

@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@cursor/sdk": "1.5.2"
+    "@cursor/sdk": "1.5.5",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/node": "^22.19.17",
