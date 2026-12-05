@@ -7,6 +7,7 @@ import {
   stopSdkCloudAgent,
   type SdkCloudAgent,
 } from "../../services/tauri";
+import { sidecarEvent } from "../../services/cursorSdk/sdkToAppServer";
 import { OverlayPanel } from "./OverlayPanel";
 import "./board.css";
 
@@ -65,12 +66,12 @@ export function CloudAgentsPanel({ isTop, onClose }: Props) {
         const message = event.payload.message;
         const threadId = message?.params?.threadId;
         if (!threadId) return;
-        if (message?.method === "text-delta" && message.params?.delta) {
+        if (message?.method === sidecarEvent.textDelta && message.params?.delta) {
           setLive((current) => current?.agentId === threadId
             ? { ...current, text: current.text + message.params?.delta }
             : current);
         }
-        if (message?.method === "turn-completed") {
+        if (message?.method === sidecarEvent.turnCompleted) {
           const outcome = message.params?.outcome ?? "finished";
           const current = liveRef.current;
           if (current?.agentId === threadId) {

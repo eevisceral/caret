@@ -5,6 +5,7 @@
  */
 
 export {
+  sidecarEvent,
   caretConnected,
   caretStderrLine,
   caretThreadRemap,

@@ -6,13 +6,28 @@
 
 import type { InteractionUpdate } from "@cursor/sdk";
 
+/** Methods this sidecar emits. The thread hook matches these strings. */
+export const sidecarEvent = {
+  stderr: "stderr",
+  connected: "connected",
+  threadRemap: "thread-remap",
+  textDelta: "text-delta",
+  turnStarted: "turn-started",
+  turnCompleted: "turn-completed",
+  thinkingDelta: "thinking-delta",
+  commandOutput: "item/commandExecution/outputDelta",
+  tokenUsage: "thread/tokenUsage/updated",
+  toolStarted: "tool-started",
+  toolCompleted: "tool-completed",
+} as const;
+
 /** stderr bridge (Rust maps to cursor/stderr method). */
 export function caretStderrLine(workspaceId: string, text: string): Record<string, unknown> {
   return {
     event: {
       workspace_id: workspaceId,
       message: {
-        method: "stderr",
+        method: sidecarEvent.stderr,
         params: {
           workspaceId,
           chunk: text,
@@ -28,7 +43,7 @@ export function caretConnected(workspaceId: string, threadId: string, model?: un
     event: {
       workspace_id: workspaceId,
       message: {
-        method: "connected",
+        method: sidecarEvent.connected,
         params: {
           workspaceId,
           threadId,
@@ -49,7 +64,7 @@ export function caretThreadRemap(
     event: {
       workspace_id: workspaceId,
       message: {
-        method: "thread-remap",
+        method: sidecarEvent.threadRemap,
         params: {
           workspaceId,
           fromThreadId,
@@ -89,7 +104,7 @@ export function emitAssistantDelta(workspaceId: string, threadId: string, itemId
     event: {
       workspace_id: workspaceId,
       message: {
-        method: "text-delta",
+        method: sidecarEvent.textDelta,
         params: { threadId, itemId, delta },
       },
     },
@@ -100,7 +115,7 @@ export function emitTurnStarted(workspaceId: string, threadId: string, turnId: s
   return {
     event: {
       workspace_id: workspaceId,
-      message: { method: "turn-started", params: { threadId, turnId } },
+      message: { method: sidecarEvent.turnStarted, params: { threadId, turnId } },
     },
   };
 }
@@ -124,7 +139,7 @@ export function emitTurnCompleted(
     event: {
       workspace_id: workspaceId,
       message: {
-        method: "turn-completed",
+        method: sidecarEvent.turnCompleted,
         params,
       },
     },
@@ -156,7 +171,7 @@ export function interceptDeltaToEvent(
       event: {
         workspace_id: workspaceId,
         message: {
-          method: "thinking-delta",
+          method: sidecarEvent.thinkingDelta,
           params: {
             threadId,
             itemId: scratch.reasoningId,
@@ -190,7 +205,7 @@ export function interceptDeltaToEvent(
       event: {
         workspace_id: workspaceId,
         message: {
-          method: "item/commandExecution/outputDelta",
+          method: sidecarEvent.commandOutput,
           params: {
             threadId,
             itemId: update.callId,
@@ -280,7 +295,7 @@ export function usageToEvent(
     event: {
       workspace_id: workspaceId,
       message: {
-        method: "thread/tokenUsage/updated",
+        method: sidecarEvent.tokenUsage,
         params: {
           threadId,
           turnId,
@@ -310,7 +325,7 @@ export function toolCallToEvent(
       event: {
         workspace_id: workspaceId,
         message: {
-          method: "tool-started",
+          method: sidecarEvent.toolStarted,
           params: {
             threadId,
             itemId,
@@ -332,7 +347,7 @@ export function toolCallToEvent(
     return {
       event: {
         workspace_id: workspaceId,
-        message: { method: "tool-completed", params },
+        message: { method: sidecarEvent.toolCompleted, params },
       },
     };
   }

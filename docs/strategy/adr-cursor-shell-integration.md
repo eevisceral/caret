@@ -43,5 +43,7 @@ Caret inherits from the historical upstream monitor but targets Cursor’s agent
 - Full parity with upstream’s Rust crate graph or build topology.
 - Shipping IPC-dependent flows before G1 is satisfied for those surfaces.
 - Committing to feature parity with Codex CLI semantics where Cursor does not expose equivalents (document gaps in the matrix instead).
+- A second agent provider. t3code splits `provider-core` from many drivers because one shell drives Claude, Codex, and Cursor. Caret is the map for Cursor agents. New runtimes go through `sdkEventMirror` and `ipc-inventory`, not a copied provider matrix.
+- A generated client package. OpenCode keeps `packages/protocol` above the server and regenerates the client. Caret's contract is the Rust `generate_handler` list checked by `scripts/ipc-inventory.mjs`.
 
 **See also:** [codebase-map.md](../codebase-map.md) — where each feature lives today.

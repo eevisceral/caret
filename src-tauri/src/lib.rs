@@ -18,7 +18,12 @@ mod assignments;
 mod board;
 mod candidate_integration;
 mod credentials;
+mod agent_commands;
 mod cursor_sdk_sidecar;
+use agent_commands::{
+    launch_cloud_agent, list_cloud_agents, model_list, prompt_cloud_agent, send_user_message,
+    stop_cloud_agent, turn_interrupt,
+};
 mod dictation;
 mod external_attempts;
 mod git_repo_scan;
@@ -159,10 +164,10 @@ fn diff_patch_to_string(patch: &mut git2::Patch) -> Result<String, git2::Error> 
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
-struct WorkspaceEntry {
+pub(crate) struct WorkspaceEntry {
     id: String,
     name: String,
-    path: String,
+    pub(crate) path: String,
     cursor_bin: Option<String>,
     #[serde(default)]
     settings: WorkspaceSettings,
@@ -288,18 +293,18 @@ pub(crate) struct AppServerEvent {
 }
 
 /// Per-thread turn id counter; agent persistence lives in the Node `@cursor/sdk` bridge.
-struct AppState {
-    workspaces: Mutex<HashMap<String, WorkspaceEntry>>,
+pub(crate) struct AppState {
+    pub(crate) workspaces: Mutex<HashMap<String, WorkspaceEntry>>,
     /// Local PTY sessions for the in-app debug terminal (xterm + shell).
     terminals: terminal::SessionRegistry,
     /// Shared so the stdout task can remove the entry when the stream ends.
-    attached_threads: Mutex<HashSet<String>>,
+    pub(crate) attached_threads: Mutex<HashSet<String>>,
     /// Keys `{workspace_id}:{thread_id}` for threads created via `start_thread` before their first `send_user_message`.
     /// The first **`@cursor/sdk`** send omits **`resume`** so **`Agent.create`** runs for provisional ids.
-    pending_sdk_first_send_skip_resume_keys: Mutex<HashSet<String>>,
+    pub(crate) pending_sdk_first_send_skip_resume_keys: Mutex<HashSet<String>>,
     storage_path: PathBuf,
     work_items_lock: Mutex<()>,
-    sdk_bridge: SdkBridge,
+    pub(crate) sdk_bridge: SdkBridge,
     /// Keychain-backed Cursor API key storage.
     credentials: credentials::KeychainStore,
     /// Serializes assignment store access between commands and the scheduler.
@@ -1610,108 +1615,6 @@ async fn archive_thread(
     Ok(json!({"success": true}))
 }
 
-#[tauri::command]
-#[allow(clippy::too_many_arguments)] // Tauri IPC surface mirrors prior Codex-style opts
-async fn send_user_message(
-    workspace_id: String,
-    thread_id: String,
-    text: String,
-    model: Option<String>,
-    access_mode: Option<String>,
-    state: State<'_, AppState>,
-    app: AppHandle,
-) -> Result<Value, String> {
-    let entry = {
-        let workspaces = state.workspaces.lock().await;
-        workspaces
-            .get(&workspace_id)
-            .cloned()
-            .ok_or("workspace not found")?
-    };
-
-    state.sdk_bridge.ensure(&app).await?;
-
-    let session_key = format!("{workspace_id}:{thread_id}");
-
-    let pending_new_thread = {
-        let p = state.pending_sdk_first_send_skip_resume_keys.lock().await;
-        p.contains(&session_key)
-    };
-
-    let skip_resume =
-        pending_new_thread || thread_id.trim().is_empty() || thread_id.eq_ignore_ascii_case("new");
-
-    let turn_id = Uuid::new_v4().to_string();
-
-    let accepted = state
-        .sdk_bridge
-        .rpc_json(json!({
-            "op": "sendPrompt",
-            "workspaceId": workspace_id,
-            "threadId": thread_id,
-            "cwd": entry.path,
-            "text": text,
-            "model": model,
-            "access_mode": access_mode,
-            "pending_new_thread": pending_new_thread,
-            "skip_resume": skip_resume,
-            "turn_id": turn_id,
-        }))
-        .await?;
-    if let Some(err) = accepted.get("error").and_then(|e| e.as_str()) {
-        return Err(err.to_string());
-    }
-    if pending_new_thread {
-        state
-            .pending_sdk_first_send_skip_resume_keys
-            .lock()
-            .await
-            .remove(&session_key);
-    }
-    let active_thread = accepted
-        .get("threadId")
-        .and_then(|t| t.as_str())
-        .filter(|t| !t.is_empty())
-        .unwrap_or(thread_id.as_str())
-        .to_string();
-    state
-        .attached_threads
-        .lock()
-        .await
-        .insert(format!("{workspace_id}:{active_thread}"));
-
-    Ok(json!({
-        "turnId": turn_id,
-        "threadId": active_thread,
-        "turn": {
-            "id": turn_id,
-            "threadId": active_thread
-        }
-    }))
-}
-
-#[tauri::command]
-async fn turn_interrupt(
-    workspace_id: String,
-    thread_id: String,
-    turn_id: String,
-    state: State<'_, AppState>,
-) -> Result<Value, String> {
-    if turn_id.trim().is_empty() {
-        return Err("Stop requires the ID of an active run.".to_string());
-    }
-    state
-        .sdk_bridge
-        .rpc_json(json!({
-            "op": "cancelRun",
-            "workspaceId": workspace_id,
-            "threadId": thread_id,
-            "turnId": turn_id,
-        }))
-        .await?;
-    Ok(json!({"success": true}))
-}
-
 fn review_prompt(target: &Value) -> Result<String, String> {
     let kind = target
         .get("type")
@@ -1800,123 +1703,6 @@ async fn start_review(
     )
     .await
 }
-
-#[tauri::command]
-async fn list_cloud_agents(state: State<'_, AppState>, app: AppHandle) -> Result<Value, String> {
-    state.sdk_bridge.ensure(&app).await?;
-    let payload = state
-        .sdk_bridge
-        .rpc_json(json!({"op": "listCloudAgents"}))
-        .await?;
-    if let Some(error) = payload.get("error").and_then(|value| value.as_str()) {
-        return Err(error.to_string());
-    }
-    Ok(payload.get("result").cloned().unwrap_or_else(|| json!({"agents":[]})))
-}
-
-#[tauri::command]
-async fn launch_cloud_agent(
-    repo_url: String,
-    starting_ref: Option<String>,
-    auto_create_pr: Option<bool>,
-    model: Option<String>,
-    state: State<'_, AppState>,
-    app: AppHandle,
-) -> Result<Value, String> {
-    state.sdk_bridge.ensure(&app).await?;
-    let payload = state
-        .sdk_bridge
-        .rpc_json(json!({
-            "op": "launchCloudAgent",
-            "repoUrl": repo_url,
-            "startingRef": starting_ref,
-            "autoCreatePR": auto_create_pr.unwrap_or(true),
-            "model": model,
-        }))
-        .await?;
-    if let Some(error) = payload.get("error").and_then(|value| value.as_str()) {
-        return Err(error.to_string());
-    }
-    let agent_id = payload
-        .get("agentId")
-        .and_then(|value| value.as_str())
-        .ok_or("Cloud launch did not return an agent id.")?;
-    Ok(json!({"agentId": agent_id}))
-}
-
-#[tauri::command]
-async fn prompt_cloud_agent(
-    agent_id: String,
-    text: String,
-    model: Option<String>,
-    state: State<'_, AppState>,
-    app: AppHandle,
-) -> Result<Value, String> {
-    if !agent_id.starts_with("bc-") {
-        return Err("Cloud follow-up requires a cloud agent id.".to_string());
-    }
-    state.sdk_bridge.ensure(&app).await?;
-    let turn_id = Uuid::new_v4().to_string();
-    let payload = state
-        .sdk_bridge
-        .rpc_json(json!({
-            "op": "sendPrompt",
-            "workspaceId": "cloud",
-            "threadId": agent_id,
-            "cwd": "",
-            "text": text,
-            "model": model,
-            "pending_new_thread": false,
-            "turn_id": turn_id,
-        }))
-        .await?;
-    if let Some(error) = payload.get("error").and_then(|value| value.as_str()) {
-        return Err(error.to_string());
-    }
-    Ok(json!({"turnId": turn_id, "threadId": agent_id}))
-}
-
-#[tauri::command]
-async fn stop_cloud_agent(
-    agent_id: String,
-    turn_id: String,
-    state: State<'_, AppState>,
-) -> Result<Value, String> {
-    state
-        .sdk_bridge
-        .rpc_json(json!({
-            "op": "cancelRun",
-            "workspaceId": "cloud",
-            "threadId": agent_id,
-            "turnId": turn_id,
-        }))
-        .await?;
-    Ok(json!({"success": true}))
-}
-
-#[tauri::command]
-async fn model_list(
-    workspace_id: String,
-    state: State<'_, AppState>,
-    app: AppHandle,
-) -> Result<Value, String> {
-    let _ = workspace_id;
-    state.sdk_bridge.ensure(&app).await?;
-    match state.sdk_bridge.rpc_json(json!({"op": "listModels"})).await {
-        Ok(payload) => {
-            if let Some(e) = payload.get("error").and_then(|x| x.as_str()) {
-                return Err(e.to_string());
-            }
-            let data = payload
-                .pointer("/result/data")
-                .cloned()
-                .unwrap_or_else(|| json!([]));
-            Ok(json!({ "result": { "data": data } }))
-        }
-        Err(e) => Err(e),
-    }
-}
-
 #[tauri::command]
 async fn agent_about(
     _workspace_id: String,

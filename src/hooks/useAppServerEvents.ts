@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { sidecarEvent } from "../services/cursorSdk/sdkToAppServer";
 import type { AppServerEvent, ApprovalRequest, RunOutcome } from "../types";
 import {
   getAppServerRequestId,
@@ -119,7 +120,7 @@ export function useAppServerEvents(handlers: AppServerEventHandlers) {
       const method = String(message.method ?? "");
 
       // Handled in useThreads via onAppServerEvent (state migration); nothing else to route.
-      if (method === "thread-remap") {
+      if (method === sidecarEvent.threadRemap) {
         return;
       }
 
@@ -129,7 +130,7 @@ export function useAppServerEvents(handlers: AppServerEventHandlers) {
         return;
       }
 
-      if (method === "connected") {
+      if (method === sidecarEvent.connected) {
         h.onWorkspaceConnected?.(workspace_id);
         return;
       }
@@ -163,7 +164,7 @@ export function useAppServerEvents(handlers: AppServerEventHandlers) {
         return;
       }
 
-      if (method === "tool-started") {
+      if (method === sidecarEvent.toolStarted) {
         const params = message.params as Record<string, unknown>;
         const threadId = String(params.threadId ?? params.thread_id ?? "");
         const itemId = String(params.itemId ?? params.item_id ?? "");
@@ -211,7 +212,7 @@ export function useAppServerEvents(handlers: AppServerEventHandlers) {
         return;
       }
 
-      if (method === "tool-completed") {
+      if (method === sidecarEvent.toolCompleted) {
         const params = message.params as Record<string, unknown>;
         const threadId = String(params.threadId ?? params.thread_id ?? "");
         const itemId = String(params.itemId ?? params.item_id ?? "");
@@ -259,7 +260,7 @@ export function useAppServerEvents(handlers: AppServerEventHandlers) {
         return;
       }
 
-      if (method === "text-delta") {
+      if (method === sidecarEvent.textDelta) {
         const params = message.params as Record<string, unknown>;
         const threadId = String(params.threadId ?? params.thread_id ?? "");
         const itemId = String(params.itemId ?? params.item_id ?? "");
@@ -275,7 +276,7 @@ export function useAppServerEvents(handlers: AppServerEventHandlers) {
         return;
       }
 
-      if (method === "turn-started") {
+      if (method === sidecarEvent.turnStarted) {
         const params = message.params as Record<string, unknown>;
         const turn = params.turn as Record<string, unknown> | undefined;
         const threadId = String(
@@ -290,7 +291,7 @@ export function useAppServerEvents(handlers: AppServerEventHandlers) {
         return;
       }
 
-      if (method === "turn-completed") {
+      if (method === sidecarEvent.turnCompleted) {
         const params = message.params as Record<string, unknown>;
         const turn = params.turn as Record<string, unknown> | undefined;
         const threadId = String(
@@ -328,7 +329,7 @@ export function useAppServerEvents(handlers: AppServerEventHandlers) {
         return;
       }
 
-      if (method === "thread/tokenUsage/updated") {
+      if (method === sidecarEvent.tokenUsage) {
         const params = message.params as Record<string, unknown>;
         const threadId = String(params.threadId ?? params.thread_id ?? "");
         const tokenUsage =
@@ -383,7 +384,7 @@ export function useAppServerEvents(handlers: AppServerEventHandlers) {
         return;
       }
 
-      if (method === "thinking-delta") {
+      if (method === sidecarEvent.thinkingDelta) {
         const params = message.params as Record<string, unknown>;
         const threadId = String(params.threadId ?? params.thread_id ?? "");
         const itemId = String(params.itemId ?? params.item_id ?? "");
@@ -405,7 +406,7 @@ export function useAppServerEvents(handlers: AppServerEventHandlers) {
         return;
       }
 
-      if (method === "item/commandExecution/outputDelta") {
+      if (method === sidecarEvent.commandOutput) {
         const params = message.params as Record<string, unknown>;
         const threadId = String(params.threadId ?? params.thread_id ?? "");
         const itemId = String(params.itemId ?? params.item_id ?? "");
