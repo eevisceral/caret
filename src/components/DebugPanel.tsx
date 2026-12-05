@@ -145,8 +145,8 @@ export function DebugPanel({
                 onClick={onCopy}
                 disabled={entries.length === 0 || viewMode !== "log"}
                 tabIndex={viewMode === "log" ? 0 : -1}
-                title="Copy log"
-                aria-label="Copy log to clipboard"
+                title="Copy support log"
+                aria-label="Copy support log to clipboard"
               >
                 <IconCopy />
               </button>

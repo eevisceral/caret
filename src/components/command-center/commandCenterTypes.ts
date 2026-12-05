@@ -1,3 +1,4 @@
+import type { RunOutcome } from "../../types";
 import type { Node } from "@xyflow/react";
 
 /** Map agent figure layout: full pirate + chest vs compact skull (persisted idle). */
@@ -44,6 +45,7 @@ export type AgentUnitNodeData = Record<string, unknown> & {
   workspaceConnected: boolean;
   /** Precomputed at node build from last transcript item (tool/diff failure). */
   transcriptLastItemFailed: boolean;
+  outcome?: RunOutcome;
   /**
    * True when this thread is the global Approve/Enter/Backspace target but selection is elsewhere
    * (map-integrated cue replacing the old island attention strip).
@@ -116,7 +118,7 @@ export type EventLogEntry = {
  * `deriveCommandCenterTriageRow` in commandCenterDerive).
  * - waiting: approval pending or in-app review
  * - active: model/tools in flight
- * - completed: idle / stale / offline shell context (row still shown; phase encodes “not in-flight”)
+ * - completed: inactive, including idle, offline, and known terminal runs
  */
 export type ThreadTriagePhase = "active" | "waiting" | "completed";
 
@@ -128,6 +130,7 @@ export type CommandCenterTriageRow = {
   threadId: string;
   threadLabel: string;
   phase: ThreadTriagePhase;
+  outcome?: RunOutcome;
   /** Primary preview (last activity). */
   previewMessage: string;
   /** When the last transcript item is a failure. */

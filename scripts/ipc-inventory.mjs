@@ -152,6 +152,11 @@ function main() {
     inRustNotInJs: rustNotJs,
   };
 
+  if (process.argv.includes("--check") && jsNotRust.length > 0) {
+    console.error(`Unregistered Tauri commands: ${jsNotRust.join(", ")}`);
+    process.exitCode = 1;
+  }
+
   if (jsonOut) {
     console.log(JSON.stringify(payload, null, 2));
     return;

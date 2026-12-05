@@ -3,6 +3,7 @@ import type {
   ApprovalRequest,
   ConversationItem,
   ThreadSummary,
+  ThreadStatus,
   TurnPlan,
   WorkspaceInfo,
 } from "../../types";
@@ -33,7 +34,7 @@ export function agentUnitIsBusy(d: AgentUnitNodeData): boolean {
   if (d.isReviewing) {
     return false;
   }
-  return d.activeToolCount > 0;
+  return !d.outcome && d.activeToolCount > 0;
 }
 
 /** Derive primary situation for unit frame, minimap, and motion. */
@@ -48,7 +49,10 @@ export function deriveUnitSituation(
   if (d.hasApprovalPending) {
     return "attention";
   }
-  if (d.transcriptLastItemFailed) {
+  if (d.outcome === "unknown") {
+    return "offline";
+  }
+  if (d.outcome === "error" || d.transcriptLastItemFailed) {
     return "error";
   }
   if (agentUnitIsBusy(d)) {
@@ -479,13 +483,13 @@ export function buildCommandCenterTriageRow(
   workspaceId: string,
   workspaceLabel: string,
   workspaceConnected: boolean,
-  st: { isProcessing: boolean; isReviewing: boolean; hasUnread: boolean } | undefined,
+  st: ThreadStatus | undefined,
   approvals: ApprovalRequest[],
 ): CommandCenterTriageRow {
   const hasApprovalPending = approvalForThread(approvals, workspaceId, thread.id) != null;
   const isReviewing = st?.isReviewing ?? false;
   const isProcessing = st?.isProcessing ?? false;
-  const activeToolCount = activeToolCountFromItems(items);
+  const activeToolCount = st?.outcome ? 0 : activeToolCountFromItems(items);
   const phase = deriveCommandCenterTriagePhase({
     workspaceConnected,
     hasApprovalPending,
@@ -495,7 +499,7 @@ export function buildCommandCenterTriageRow(
   });
   const last = items[items.length - 1];
   const summary = last ? logSummaryForConversationItem(last) : null;
-  const hasError = lastConversationItemIndicatesFailure(items);
+  const hasError = st?.outcome === "error" || lastConversationItemIndicatesFailure(items);
   const previewMessage = summary?.message ?? lastPreviewFromItems(items);
   const errorDetail = hasError && summary ? summary.message : undefined;
 
@@ -507,6 +511,7 @@ export function buildCommandCenterTriageRow(
     threadId: thread.id,
     threadLabel: thread.name,
     phase,
+    outcome: st?.outcome,
     previewMessage,
     hasError,
     errorDetail,
@@ -518,10 +523,7 @@ export function buildGlobalCommandCenterTriageRows(
   workspaces: WorkspaceInfo[],
   threadsByWorkspace: Record<string, ThreadSummary[]>,
   itemsByThread: Record<string, ConversationItem[]>,
-  threadStatusById: Record<
-    string,
-    { isProcessing: boolean; hasUnread: boolean; isReviewing: boolean }
-  >,
+  threadStatusById: Record<string, ThreadStatus>,
   approvals: ApprovalRequest[],
 ): CommandCenterTriageRow[] {
   const out: CommandCenterTriageRow[] = [];

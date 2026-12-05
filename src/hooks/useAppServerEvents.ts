@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
-import type { AppServerEvent, ApprovalRequest } from "../types";
+import type { AppServerEvent, ApprovalRequest, RunOutcome } from "../types";
 import {
   getAppServerRequestId,
   isApprovalRequestMethod,
@@ -59,14 +59,26 @@ type AgentCompleted = {
   text: string;
 };
 
+function readRunOutcome(value: unknown): RunOutcome {
+  switch (value) {
+    case "finished":
+    case "error":
+    case "cancelled":
+      return value;
+    default:
+      return "unknown";
+  }
+}
+
 type AppServerEventHandlers = {
   onWorkspaceConnected?: (workspaceId: string) => void;
+  onRuntimeDisconnected?: () => void;
   onApprovalRequest?: (request: ApprovalRequest) => void;
   onAgentMessageDelta?: (event: AgentDelta) => void;
   onAgentMessageCompleted?: (event: AgentCompleted) => void;
   onAppServerEvent?: (event: AppServerEvent) => void;
   onTurnStarted?: (workspaceId: string, threadId: string, turnId: string) => void;
-  onTurnCompleted?: (workspaceId: string, threadId: string, turnId: string) => void;
+  onTurnCompleted?: (workspaceId: string, threadId: string, turnId: string, outcome: RunOutcome) => void;
   onTurnPlanUpdated?: (
     workspaceId: string,
     threadId: string,
@@ -108,6 +120,12 @@ export function useAppServerEvents(handlers: AppServerEventHandlers) {
 
       // Handled in useThreads via onAppServerEvent (state migration); nothing else to route.
       if (method === "thread-remap") {
+        return;
+      }
+
+      if (method === "runtime-disconnected") {
+        pendingMcpToolCallDisplay.clear();
+        h.onRuntimeDisconnected?.();
         return;
       }
 
@@ -282,7 +300,7 @@ export function useAppServerEvents(handlers: AppServerEventHandlers) {
           turn?.id ?? turn?.turnId ?? turn?.turn_id ?? params.turnId ?? params.turn_id ?? "",
         );
         if (threadId) {
-          h.onTurnCompleted?.(workspace_id, threadId, turnId);
+          h.onTurnCompleted?.(workspace_id, threadId, turnId, readRunOutcome(params.outcome));
         }
         return;
       }

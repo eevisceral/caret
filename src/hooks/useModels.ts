@@ -26,7 +26,7 @@ export function useModels({
   const lastFetchedWorkspaceId = useRef<string | null>(null);
   const previousWorkspaceId = useRef<string | null>(null);
   const authAttemptedWorkspaceIds = useRef<Set<string>>(new Set());
-  const inFlight = useRef(false);
+  const inFlight = useRef<{ workspaceId: string } | null>(null);
   const latestWorkspaceIdRef = useRef<string | null>(null);
   const [authFailureMessage, setAuthFailureMessage] = useState<string | null>(
     null,
@@ -42,14 +42,18 @@ export function useModels({
     [models, selectedModelId],
   );
 
-  const refreshModels = useCallback(async () => {
-    if (!workspaceId) {
+  const refreshModels = useCallback(async (credentialChanged = false) => {
+    if (!workspaceId || (!credentialChanged && inFlight.current?.workspaceId === workspaceId)) {
       return;
     }
-    if (inFlight.current) {
-      return;
+    const request = { workspaceId };
+    inFlight.current = request;
+    const isCurrent = () => inFlight.current === request && latestWorkspaceIdRef.current === workspaceId;
+    if (credentialChanged) {
+      setModels([]);
+      setAuthFailureMessage(null);
+      authAttemptedWorkspaceIds.current.delete(workspaceId);
     }
-    inFlight.current = true;
     onDebugRef.current?.({
       id: `${Date.now()}-client-model-list`,
       timestamp: Date.now(),
@@ -61,7 +65,7 @@ export function useModels({
     try {
       const fetchModelOptions = async (): Promise<ModelOption[]> => {
         const response = await getModelList(workspaceId);
-        if (latestWorkspaceIdRef.current !== workspaceId) {
+        if (!isCurrent()) {
           return [];
         }
         onDebugRef.current?.({
@@ -97,7 +101,7 @@ export function useModels({
       };
 
       let data = await fetchModelOptions();
-      if (latestWorkspaceIdRef.current !== workspaceId) {
+      if (!isCurrent()) {
         return;
       }
 
@@ -130,7 +134,7 @@ export function useModels({
             }
           }
         } catch (authError) {
-          if (latestWorkspaceIdRef.current !== workspaceId) {
+          if (!isCurrent()) {
             return;
           }
           authFailure =
@@ -145,7 +149,7 @@ export function useModels({
         }
       }
 
-      if (latestWorkspaceIdRef.current !== workspaceId) {
+      if (!isCurrent()) {
         return;
       }
 
@@ -155,6 +159,9 @@ export function useModels({
         } catch (e) {
           authFailure = e instanceof Error ? e.message : String(e);
         }
+      }
+      if (!isCurrent()) {
+        return;
       }
       if (data.length > 0) {
         authFailure = null;
@@ -166,7 +173,7 @@ export function useModels({
         pickComposerModelId(data, prev, savedComposerModelId ?? null),
       );
     } catch (error) {
-      if (latestWorkspaceIdRef.current !== workspaceId) {
+      if (!isCurrent()) {
         return;
       }
       const text = error instanceof Error ? error.message : String(error);
@@ -179,7 +186,9 @@ export function useModels({
         payload: text,
       });
     } finally {
-      inFlight.current = false;
+      if (inFlight.current === request) {
+        inFlight.current = null;
+      }
     }
   }, [activeWorkspace?.cursor_bin, savedComposerModelId, workspaceId]);
 

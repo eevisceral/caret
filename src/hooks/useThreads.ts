@@ -12,6 +12,8 @@ import type {
   ConversationItem,
   DebugEntry,
   RateLimitSnapshot,
+  RunOutcome,
+  ThreadStatus,
   ThreadSummary,
   ThreadTokenUsage,
   TurnPlan,
@@ -19,7 +21,6 @@ import type {
   TurnPlanStepStatus,
   WorkspaceInfo,
 } from "../types";
-import { parseSendUserMessageTurnId } from "../utils/parseSendUserMessageTurnId";
 import { pirateAgentFallbackLabel } from "../utils/pirateAgentIdentity";
 import { previewThreadName } from "../utils/threadItems.listOps";
 import { truncateText, truncateToolText } from "../utils/threadItems.shared";
@@ -44,10 +45,7 @@ type ThreadState = {
   activeThreadIdByWorkspace: Record<string, string | null>;
   itemsByThread: Record<string, ConversationItem[]>;
   threadsByWorkspace: Record<string, ThreadSummary[]>;
-  threadStatusById: Record<
-    string,
-    { isProcessing: boolean; hasUnread: boolean; isReviewing: boolean }
-  >;
+  threadStatusById: Record<string, ThreadStatus>;
   threadListLoadingByWorkspace: Record<string, boolean>;
   threadListErrorByWorkspace: Record<string, string | null>;
   activeTurnIdByThread: Record<string, string | null>;
@@ -72,7 +70,7 @@ type ThreadAction =
   | { type: "appendAgentDelta"; threadId: string; itemId: string; delta: string }
   | { type: "completeAgentMessage"; threadId: string; itemId: string; text: string }
   | { type: "upsertItem"; threadId: string; item: ConversationItem }
-  | { type: "setThreadItems"; threadId: string; items: ConversationItem[] }
+  | { type: "setThreadItems"; threadId: string; items: ConversationItem[]; ifEmpty?: boolean }
   | {
       type: "appendReasoningSummary";
       threadId: string;
@@ -96,7 +94,11 @@ type ThreadAction =
       workspaceId: string;
       rateLimits: RateLimitSnapshot | null;
     }
-  | { type: "setActiveTurnId"; threadId: string; turnId: string | null }
+  | { type: "setActiveTurnId"; threadId: string; turnId: string }
+  | { type: "finishTurn"; threadId: string; turnId: string; outcome: RunOutcome }
+  | { type: "runtimeDisconnected" }
+  | { type: "restoreRunOutcome"; threadId: string; outcome: RunOutcome }
+  | { type: "setStopRequested"; threadId: string; turnId: string; requested: boolean }
   | { type: "setThreadPlan"; threadId: string; plan: TurnPlan | null }
   | { type: "clearThreadPlan"; threadId: string }
   | { type: "setTurnDiff"; threadId: string; diff: string }
@@ -274,7 +276,10 @@ function threadReducer(state: ThreadState, action: ThreadAction): ThreadState {
     }
     case "markProcessing": {
       const previous = state.threadStatusById[action.threadId];
-      if (previous && previous.isProcessing === action.isProcessing) {
+      if (
+        (previous && previous.isProcessing === action.isProcessing) ||
+        (!action.isProcessing && state.activeTurnIdByThread[action.threadId])
+      ) {
         return state;
       }
       return {
@@ -282,6 +287,7 @@ function threadReducer(state: ThreadState, action: ThreadAction): ThreadState {
         threadStatusById: {
           ...state.threadStatusById,
           [action.threadId]: {
+            outcome: action.isProcessing ? undefined : previous?.outcome,
             isProcessing: action.isProcessing,
             hasUnread: previous?.hasUnread ?? false,
             isReviewing: previous?.isReviewing ?? false,
@@ -292,17 +298,93 @@ function threadReducer(state: ThreadState, action: ThreadAction): ThreadState {
     case "setActiveTurnId":
       return {
         ...state,
+        threadStatusById: {
+          ...state.threadStatusById,
+          [action.threadId]: {
+            isProcessing: true,
+            isReviewing: state.threadStatusById[action.threadId]?.isReviewing ?? false,
+            hasUnread: state.threadStatusById[action.threadId]?.hasUnread ?? false,
+          },
+        },
         activeTurnIdByThread: {
           ...state.activeTurnIdByThread,
           [action.threadId]: action.turnId,
         },
       };
+    case "setStopRequested": {
+      const status = state.threadStatusById[action.threadId];
+      if (!status || state.activeTurnIdByThread[action.threadId] !== action.turnId) {
+        return state;
+      }
+      return {
+        ...state,
+        threadStatusById: {
+          ...state.threadStatusById,
+          [action.threadId]: { ...status, stopRequested: action.requested },
+        },
+      };
+    }
+    case "finishTurn": {
+      if (state.activeTurnIdByThread[action.threadId] !== action.turnId) {
+        return state;
+      }
+      const previous = state.threadStatusById[action.threadId];
+      let next: ThreadState = {
+        ...state,
+        activeTurnIdByThread: { ...state.activeTurnIdByThread, [action.threadId]: null },
+        threadStatusById: {
+          ...state.threadStatusById,
+          [action.threadId]: {
+            isProcessing: false,
+            isReviewing: false,
+            hasUnread: previous?.hasUnread ?? false,
+            outcome: action.outcome,
+          },
+        },
+      };
+      if (action.outcome === "cancelled" || action.outcome === "unknown") {
+        next = threadReducer(next, {
+          type: "addAssistantMessage",
+          threadId: action.threadId,
+          text: action.outcome === "cancelled"
+            ? "The runtime confirmed cancellation."
+            : "The runtime could not confirm this run’s outcome. Check the agent before retrying.",
+        });
+      }
+      return next;
+    }
+    case "restoreRunOutcome": {
+      const current = state.threadStatusById[action.threadId];
+      if (current?.isProcessing || current?.isReviewing || current?.outcome) return state;
+      return {
+        ...state,
+        threadStatusById: {
+          ...state.threadStatusById,
+          [action.threadId]: {
+            isProcessing: false,
+            isReviewing: false,
+            hasUnread: current?.hasUnread ?? false,
+            outcome: action.outcome,
+          },
+        },
+      };
+    }
+    case "runtimeDisconnected": {
+      let next = state;
+      for (const [threadId, turnId] of Object.entries(state.activeTurnIdByThread)) {
+        if (turnId) {
+          next = threadReducer(next, { type: "finishTurn", threadId, turnId, outcome: "unknown" });
+        }
+      }
+      return next;
+    }
     case "markReviewing":
       return {
         ...state,
         threadStatusById: {
           ...state.threadStatusById,
           [action.threadId]: {
+            ...state.threadStatusById[action.threadId],
             isProcessing:
               state.threadStatusById[action.threadId]?.isProcessing ?? false,
             hasUnread: state.threadStatusById[action.threadId]?.hasUnread ?? false,
@@ -316,6 +398,7 @@ function threadReducer(state: ThreadState, action: ThreadAction): ThreadState {
         threadStatusById: {
           ...state.threadStatusById,
           [action.threadId]: {
+            ...state.threadStatusById[action.threadId],
             isProcessing:
               state.threadStatusById[action.threadId]?.isProcessing ?? false,
             hasUnread: action.hasUnread,
@@ -432,6 +515,9 @@ function threadReducer(state: ThreadState, action: ThreadAction): ThreadState {
       };
     }
     case "setThreadItems":
+      if (action.ifEmpty && (state.itemsByThread[action.threadId]?.length ?? 0) > 0) {
+        return state;
+      }
       return {
         ...state,
         itemsByThread: {
@@ -717,6 +803,7 @@ type UseThreadsOptions = {
   /** Resolve display names for pirate thread labels and `ensureThread`. */
   workspaces: WorkspaceInfo[];
   onWorkspaceConnected: (id: string) => void;
+  onRuntimeDisconnected: () => void;
   onDebug?: (entry: DebugEntry) => void;
   /** IDs still present in the app workspace list; used to suppress stale IPC errors after removal. */
   knownWorkspaceIdsRef?: MutableRefObject<Set<string>>;
@@ -1199,84 +1286,11 @@ function buildItemsFromThread(thread: Record<string, unknown>) {
   return items;
 }
 
-function isReviewingFromThread(thread: Record<string, unknown>) {
-  const turns = Array.isArray(thread.turns) ? thread.turns : [];
-  let reviewing = false;
-  turns.forEach((turn) => {
-    const turnRecord = turn as Record<string, unknown>;
-    const turnItems = Array.isArray(turnRecord.items)
-      ? (turnRecord.items as Record<string, unknown>[])
-      : [];
-    turnItems.forEach((item) => {
-      const type = asString(item?.type ?? "");
-      if (type === "enteredReviewMode") {
-        reviewing = true;
-      } else if (type === "exitedReviewMode") {
-        reviewing = false;
-      }
-    });
-  });
-  return reviewing;
-}
-
-function chooseRicherItem(remote: ConversationItem, local: ConversationItem) {
-  if (remote.kind !== local.kind) {
-    return remote;
-  }
-  if (remote.kind === "message" && local.kind === "message") {
-    return local.text.length > remote.text.length ? local : remote;
-  }
-  if (remote.kind === "reasoning" && local.kind === "reasoning") {
-    const remoteLength = remote.summary.length + remote.content.length;
-    const localLength = local.summary.length + local.content.length;
-    return localLength > remoteLength ? local : remote;
-  }
-  if (remote.kind === "tool" && local.kind === "tool") {
-    const remoteLength = (remote.output ?? "").length;
-    const localLength = (local.output ?? "").length;
-    const base = localLength > remoteLength ? local : remote;
-    return {
-      ...base,
-      status: remote.status ?? local.status,
-      output: localLength > remoteLength ? local.output : remote.output,
-      changes: remote.changes ?? local.changes,
-    };
-  }
-  if (remote.kind === "diff" && local.kind === "diff") {
-    const useLocal = local.diff.length > remote.diff.length;
-    return {
-      ...remote,
-      diff: useLocal ? local.diff : remote.diff,
-      status: remote.status ?? local.status,
-    };
-  }
-  return remote;
-}
-
-function mergeThreadItems(
-  remoteItems: ConversationItem[],
-  localItems: ConversationItem[],
-) {
-  if (!localItems.length) {
-    return remoteItems;
-  }
-  const byId = new Map(remoteItems.map((item) => [item.id, item]));
-  const merged = remoteItems.map((item) => {
-    const local = localItems.find((entry) => entry.id === item.id);
-    return local ? chooseRicherItem(item, local) : item;
-  });
-  localItems.forEach((item) => {
-    if (!byId.has(item.id)) {
-      merged.push(item);
-    }
-  });
-  return merged;
-}
-
 export function useThreads({
   activeWorkspace,
   workspaces,
   onWorkspaceConnected,
+  onRuntimeDisconnected,
   onDebug,
   knownWorkspaceIdsRef,
   model,
@@ -1326,12 +1340,7 @@ export function useThreads({
   activeThreadIdRef.current = activeThreadId;
   /** Suppress duplicate approval responses while an invoke is in flight. */
   const approvalResponseInFlightRef = useRef(false);
-  /** Threads the user stopped before `send` returned a turn id. */
-  const stopRequestedRef = useRef(new Set<string>());
-  /** Ignore a late `turn-started` for a thread the user already stopped. */
-  const stoppedThreadsRef = useRef(new Set<string>());
-  const threadStatusRef = useRef(state.threadStatusById);
-  threadStatusRef.current = state.threadStatusById;
+  const stopInFlightRef = useRef(new Set<string>());
   const activeTurnIdRef = useRef(state.activeTurnIdByThread);
   activeTurnIdRef.current = state.activeTurnIdByThread;
 
@@ -1521,6 +1530,11 @@ export function useThreads({
   const handlers = useMemo(
     () => ({
       onWorkspaceConnected: handleWorkspaceConnected,
+      onRuntimeDisconnected: () => {
+        loadedThreads.current = {};
+        dispatch({ type: "runtimeDisconnected" });
+        onRuntimeDisconnected();
+      },
       onApprovalRequest: (approval: ApprovalRequest) => {
         dispatch({ type: "addApproval", approval });
       },
@@ -1702,11 +1716,6 @@ export function useThreads({
         queueStream({ kind: "tool", workspaceId, threadId, itemId, delta });
       },
       onTurnStarted: (workspaceId: string, threadId: string, turnId: string) => {
-        if (stoppedThreadsRef.current.has(threadId)) {
-          dispatch({ type: "markProcessing", threadId, isProcessing: false });
-          dispatch({ type: "setActiveTurnId", threadId, turnId: null });
-          return;
-        }
         dispatch({
           type: "ensureThread",
           workspaceId,
@@ -1719,9 +1728,8 @@ export function useThreads({
           dispatch({ type: "setActiveTurnId", threadId, turnId });
         }
       },
-      onTurnCompleted: (_workspaceId: string, threadId: string, _turnId: string) => {
-        dispatch({ type: "markProcessing", threadId, isProcessing: false });
-        dispatch({ type: "setActiveTurnId", threadId, turnId: null });
+      onTurnCompleted: (_workspaceId: string, threadId: string, turnId: string, outcome: RunOutcome) => {
+        dispatch({ type: "finishTurn", threadId, turnId, outcome });
       },
       onTurnPlanUpdated: (
         workspaceId: string,
@@ -1779,7 +1787,7 @@ export function useThreads({
         });
       },
     }),
-    [flushStream, handleWorkspaceConnected, onDebug, onMessageActivity, queueStream, remapThread, workspaceDisplayName],
+    [flushStream, handleWorkspaceConnected, onDebug, onMessageActivity, onRuntimeDisconnected, queueStream, remapThread, workspaceDisplayName],
   );
 
   useAppServerEvents(handlers);
@@ -1853,7 +1861,11 @@ export function useThreads({
       });
       try {
         const response =
-          (await resumeThreadService(workspaceId, threadId)) as
+          (await resumeThreadService(
+            workspaceId,
+            threadId,
+            !itemsByThreadRef.current[threadId]?.length,
+          )) as
             | Record<string, unknown>
             | null;
         onDebug?.({
@@ -1861,8 +1873,12 @@ export function useThreads({
           timestamp: Date.now(),
           source: "server",
           label: "thread/resume response",
-          payload: response,
+          payload: { workspaceId, threadId, historyError: response?.historyError ?? null },
         });
+        const outcome = response?.runOutcome;
+        if (outcome === "finished" || outcome === "error" || outcome === "cancelled" || outcome === "unknown") {
+          dispatch({ type: "restoreRunOutcome", threadId, outcome });
+        }
         const result = (response?.result ?? response) as
           | Record<string, unknown>
           | null;
@@ -1871,17 +1887,9 @@ export function useThreads({
           | null;
         if (thread) {
           const items = buildItemsFromThread(thread);
-          const localItems = itemsByThreadRef.current[threadId] ?? [];
-          const mergedItems =
-            items.length > 0 ? mergeThreadItems(items, localItems) : localItems;
-          if (mergedItems.length > 0) {
-            dispatch({ type: "setThreadItems", threadId, items: mergedItems });
+          if (items.length > 0) {
+            dispatch({ type: "setThreadItems", threadId, items, ifEmpty: true });
           }
-          dispatch({
-            type: "markReviewing",
-            threadId,
-            isReviewing: isReviewingFromThread(thread),
-          });
           const preview = asString(thread?.preview ?? "");
           if (preview) {
             const pirateFallback = pirateAgentFallbackLabel({
@@ -2129,7 +2137,6 @@ export function useThreads({
         return;
       }
 
-      stoppedThreadsRef.current.delete(threadId);
       const messageText = text.trim();
       dispatch({ type: "addUserMessage", threadId, text: messageText });
       dispatch({
@@ -2185,28 +2192,6 @@ export function useThreads({
         if (serverThreadId !== threadId) {
           remapThread(activeWorkspace.id, threadId, serverThreadId);
         }
-        const stopped =
-          stopRequestedRef.current.has(threadId) ||
-          stopRequestedRef.current.has(serverThreadId);
-        stopRequestedRef.current.delete(threadId);
-        stopRequestedRef.current.delete(serverThreadId);
-        if (stopped) {
-          stoppedThreadsRef.current.add(threadId);
-          stoppedThreadsRef.current.add(serverThreadId);
-          dispatch({ type: "markProcessing", threadId: serverThreadId, isProcessing: false });
-          dispatch({ type: "setActiveTurnId", threadId: serverThreadId, turnId: null });
-          const turnId = parseSendUserMessageTurnId(response);
-          await interruptTurnService(
-            activeWorkspace.id,
-            serverThreadId,
-            turnId ?? "",
-          ).catch(() => undefined);
-          return;
-        }
-        const turnId = parseSendUserMessageTurnId(response);
-        if (turnId) {
-          dispatch({ type: "setActiveTurnId", threadId: serverThreadId, turnId });
-        }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         onDebug?.({
@@ -2216,7 +2201,6 @@ export function useThreads({
           label: "turn/start error",
           payload: message,
         });
-        stopRequestedRef.current.delete(threadId);
         dispatch({ type: "markProcessing", threadId, isProcessing: false });
         dispatch({
           type: "addAssistantMessage",
@@ -2243,19 +2227,16 @@ export function useThreads({
     if (!activeWorkspace || !activeThreadId) {
       return;
     }
-    const activeTurnId = activeTurnIdRef.current[activeThreadId] ?? "";
-    const isProcessing = threadStatusRef.current[activeThreadId]?.isProcessing ?? false;
-    if (!activeTurnId && !isProcessing) {
+    const activeTurnId = activeTurnIdRef.current[activeThreadId];
+    if (!activeTurnId || stopInFlightRef.current.has(activeTurnId)) {
       return;
     }
-    stopRequestedRef.current.add(activeThreadId);
-    stoppedThreadsRef.current.add(activeThreadId);
-    dispatch({ type: "markProcessing", threadId: activeThreadId, isProcessing: false });
-    dispatch({ type: "setActiveTurnId", threadId: activeThreadId, turnId: null });
+    stopInFlightRef.current.add(activeTurnId);
     dispatch({
-      type: "addAssistantMessage",
+      type: "setStopRequested",
       threadId: activeThreadId,
-      text: "Session stopped.",
+      turnId: activeTurnId,
+      requested: true,
     });
     onDebug?.({
       id: `${Date.now()}-client-turn-interrupt`,
@@ -2283,12 +2264,12 @@ export function useThreads({
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      stopRequestedRef.current.delete(activeThreadId);
-      stoppedThreadsRef.current.delete(activeThreadId);
-      dispatch({ type: "markProcessing", threadId: activeThreadId, isProcessing: true });
-      if (activeTurnId) {
-        dispatch({ type: "setActiveTurnId", threadId: activeThreadId, turnId: activeTurnId });
-      }
+      dispatch({
+        type: "setStopRequested",
+        threadId: activeThreadId,
+        turnId: activeTurnId,
+        requested: false,
+      });
       dispatch({
         type: "addAssistantMessage",
         threadId: activeThreadId,
@@ -2301,6 +2282,8 @@ export function useThreads({
         label: "turn/interrupt error",
         payload: message,
       });
+    } finally {
+      stopInFlightRef.current.delete(activeTurnId);
     }
   }, [activeThreadId, activeWorkspace, onDebug]);
 

@@ -32,6 +32,7 @@ import type {
   ConversationItem,
   ThemePreference,
   ThreadSummary,
+  ThreadStatus,
   ThreadTokenUsage,
   TurnPlan,
   WorkspaceInfo,
@@ -196,10 +197,7 @@ export type CommandCenterViewProps = {
   workspaces: WorkspaceInfo[];
   threadsByWorkspace: Record<string, ThreadSummary[]>;
   itemsByThread: Record<string, ConversationItem[]>;
-  threadStatusById: Record<
-    string,
-    { isProcessing: boolean; hasUnread: boolean; isReviewing: boolean }
-  >;
+  threadStatusById: Record<string, ThreadStatus>;
   tokenUsageByThread: Record<string, ThreadTokenUsage>;
   planByThread: Record<string, TurnPlan | null>;
   threadListLoadingByWorkspace: Record<string, boolean>;
@@ -216,8 +214,18 @@ export type CommandCenterViewProps = {
   onOpenInspectorDiff: () => void;
   /** Pick a folder and register another workspace (map-integrated). */
   onAddWorkspace?: () => void;
+  /** Open the recurring-assignments panel (palette + panel). */
+  onOpenBoard?: () => void;
+  onOpenAssignments?: () => void;
+  /** Open the strategy HUD (palette + goal banner). */
+  onOpenStrategy?: () => void;
+  /** Re-show the mission strip (tutorial). */
+  onResumeTutorial?: () => void;
+  /** Open the team-service control plane. */
+  onOpenTeamService?: () => void;
   workspaceLoadError?: string | null;
   /** Map workspace zone / thread card context: start a new agent thread. */
+  onNewIsolatedAgent?: (workspaceId: string) => void;
   onNewThreadInWorkspace?: (workspaceId: string) => void | Promise<void>;
   /** New agent in the map-focused workspace (keyboard N from map). */
   onNewThreadInActiveWorkspace?: () => void | Promise<void>;
@@ -289,8 +297,14 @@ function CommandCenterFlow(props: CommandCenterViewProps) {
     onOpenInspectorChat,
     onOpenInspectorDiff,
     onAddWorkspace,
+    onOpenBoard,
+    onOpenAssignments,
+    onOpenStrategy,
+    onOpenTeamService,
+    onResumeTutorial,
     workspaceLoadError = null,
     onNewThreadInWorkspace,
+    onNewIsolatedAgent,
     onNewThreadInActiveWorkspace,
     onRemoveWorkspace,
     onArchiveThread,
@@ -1105,6 +1119,7 @@ function CommandCenterFlow(props: CommandCenterViewProps) {
           tokenTotal: tok,
           workspaceConnected: ws.connected,
           transcriptLastItemFailed: lastConversationItemIndicatesFailure(items),
+          outcome: st?.outcome,
           isKeyboardCommandTarget,
           mapFigureMode: "full",
           pirateMapIdleGid: pirateMapIdleGid({
@@ -2350,6 +2365,22 @@ function CommandCenterFlow(props: CommandCenterViewProps) {
                       <ThemeToggleMoonIcon />
                     )}
                   </ControlButton>
+                  {onOpenBoard ? (
+                    <ControlButton
+                      type="button"
+                      onClick={() => {
+                        dismissMapChromeMenus();
+                        onOpenBoard();
+                      }}
+                      aria-label="Open Board"
+                      title="Board · discussions and tasks"
+                      data-tauri-drag-region="false"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden>
+                        <path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h6" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </ControlButton>
+                  ) : null}
                   {onToggleDebug ? (
                     <ControlButton
                       type="button"
@@ -2545,6 +2576,42 @@ function CommandCenterFlow(props: CommandCenterViewProps) {
             : undefined
         }
         canCycleTriageFilter={!logCollapsed}
+        onOpenBoard={onOpenBoard ? () => {
+          dismissMapChromeMenus();
+          onOpenBoard();
+        } : undefined}
+        onOpenAssignments={
+          onOpenAssignments
+            ? () => {
+                dismissMapChromeMenus();
+                onOpenAssignments();
+              }
+            : undefined
+        }
+        onOpenTeamService={
+          onOpenTeamService
+            ? () => {
+                dismissMapChromeMenus();
+                onOpenTeamService();
+              }
+            : undefined
+        }
+        onOpenStrategy={
+          onOpenStrategy
+            ? () => {
+                dismissMapChromeMenus();
+                onOpenStrategy();
+              }
+            : undefined
+        }
+        onResumeTutorial={
+          onResumeTutorial
+            ? () => {
+                dismissMapChromeMenus();
+                onResumeTutorial();
+              }
+            : undefined
+        }
         onGoToWorkspace={onGoToWorkspaceFromPalette}
         onActivateAgent={(workspaceId, threadId) => {
           dismissMapChromeMenus();
@@ -2647,6 +2714,23 @@ function CommandCenterFlow(props: CommandCenterViewProps) {
               }
             : undefined
         }
+        onNewIsolatedAgent={
+          workspaceForMapMenu && onNewIsolatedAgent
+            ? () => onNewIsolatedAgent(workspaceForMapMenu.id)
+            : undefined
+        }
+        onToggleDepartment={
+          workspaceForMapMenu && onUpdateWorkspaceSettings
+            ? () => {
+                const settings = workspaceForMapMenu.settings;
+                onUpdateWorkspaceSettings(workspaceForMapMenu.id, {
+                  ...settings,
+                  isDepartment: !settings.isDepartment,
+                });
+              }
+            : undefined
+        }
+        isDepartment={workspaceForMapMenu?.settings.isDepartment ?? false}
         onNewThread={
           workspaceForMapMenu && onNewThreadInWorkspace
             ? () => {

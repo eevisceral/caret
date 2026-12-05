@@ -37,8 +37,8 @@ jobs:
       - run: bun run typecheck
       - run: bun run test
       - run: bun run build
-      - name: IPC inventory (informational)
-        run: node scripts/ipc-inventory.mjs || true
+      - name: Verify frontend IPC registrations
+        run: bun run ipc:inventory --check
 
   rust:
     name: Rust (fmt, clippy, test)
@@ -62,9 +62,9 @@ jobs:
       - working-directory: src-tauri
         run: cargo fmt --check
       - working-directory: src-tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
       - working-directory: src-tauri
-        run: cargo test
+        run: cargo test --locked
 
   macos:
     name: macOS app build
@@ -83,5 +83,8 @@ jobs:
         with:
           workspaces: src-tauri -> target
       - run: bun install --frozen-lockfile
-      # Runs `beforeBuildCommand` (`bun run build`), then compiles the app without bundling or signing.
+      # Builds the frontend and stages the sidecar before compiling without bundling.
       - run: bun run tauri build --debug --no-bundle
+      # Packaged-bundle smoke: build the .app and verify its layout on CI.
+      - run: bun run tauri build --bundles app
+      - run: bash scripts/verify-release-bundle.sh src-tauri/target/release/bundle/macos/Caret.app

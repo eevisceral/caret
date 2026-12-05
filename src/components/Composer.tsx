@@ -70,6 +70,7 @@ export type ComposerAgentCliTool = {
 type ComposerProps = {
   onSend: (text: string) => void;
   onStop: () => void;
+  isStopping?: boolean;
   canStop: boolean;
   disabled?: boolean;
   models: { id: string; displayName: string; model: string }[];
@@ -109,10 +110,10 @@ type ComposerProps = {
   sendBlockedWithoutModels?: boolean;
   /** Shown only when a Cursor API key check or sign-in attempt actually failed. */
   authFailureWarning?: string | null;
-  /** Stored Cursor API key (`cursorCloudApiKey`); empty when unset. */
-  cursorApiKey?: string;
-  /** Persist API key (null clears); typically debounced or on blur. */
-  onCommitCursorApiKey?: (value: string | null) => void;
+  /** True when a Cursor API key is stored in the Keychain. */
+  credentialConfigured?: boolean;
+  /** Persist the new key, or clear the stored key with null. */
+  onCommitCursorApiKey?: (value: string | null) => Promise<void>;
   /**
    * When false, the API key field is disabled and commits are skipped (e.g. app settings not loaded).
    * @default true
@@ -180,7 +181,7 @@ const ACCESS_MODE_LABEL: Record<
   ComposerProps["accessMode"],
   string
 > = {
-  "read-only": "Read-only",
+  "read-only": "Sandboxed",
   current: "On request",
   "full-access": "Full access",
 };
@@ -245,6 +246,7 @@ function dictationModelStatusPresentation(
 export function Composer({
   onSend,
   onStop,
+  isStopping = false,
   canStop,
   disabled = false,
   models,
@@ -273,7 +275,7 @@ export function Composer({
   threadPicker = null,
   sendBlockedWithoutModels = false,
   authFailureWarning = null,
-  cursorApiKey = "",
+  credentialConfigured = false,
   onCommitCursorApiKey,
   cursorApiKeySaveEnabled = true,
   dictationInsert = null,
@@ -300,7 +302,9 @@ export function Composer({
   const [dictationLangDraft, setDictationLangDraft] = useState(
     dictationPreferredLanguage ?? "",
   );
-  const [apiKeyDraft, setApiKeyDraft] = useState(cursorApiKey);
+  const [apiKeyDraft, setApiKeyDraft] = useState("");
+  const [apiKeyPending, setApiKeyPending] = useState(false);
+  const [apiKeyFeedback, setApiKeyFeedback] = useState<{ error: boolean; text: string } | null>(null);
   const [dockInputMultiline, setDockInputMultiline] = useState(false);
   const [mentionMenuLayout, setMentionMenuLayout] = useState<{
     bottom: number;
@@ -313,7 +317,6 @@ export function Composer({
   const slashOptionRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const atOptionRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const messageOptionsWrapRef = useRef<HTMLDivElement>(null);
-  const messageOptionsWasOpenRef = useRef(false);
   const workspaceContextLabelId = useId();
   const messageOptionsMenuId = useId();
   const workspaceSelectRef = useRef<HTMLSelectElement>(null);
@@ -564,28 +567,35 @@ export function Composer({
   }, [modelSummary]);
 
 
-  useEffect(() => {
-    setApiKeyDraft(cursorApiKey);
-  }, [cursorApiKey]);
-
-  const commitApiKeyIfChanged = useCallback(() => {
-    if (!onCommitCursorApiKey || !cursorApiKeySaveEnabled) {
+  async function commitApiKey(value: string | null) {
+    if (!onCommitCursorApiKey || !cursorApiKeySaveEnabled || disabled || apiKeyPending) {
       return;
     }
-    const trimmed = apiKeyDraft.trim();
-    const saved = (cursorApiKey ?? "").trim();
-    if (trimmed === saved) {
-      return;
+    setApiKeyPending(true);
+    setApiKeyFeedback(null);
+    try {
+      await onCommitCursorApiKey(value);
+      setApiKeyDraft("");
+      setApiKeyFeedback({
+        error: false,
+        text: value ? "Saved to Keychain." : "Removed from Keychain.",
+      });
+    } catch {
+      setApiKeyFeedback({
+        error: true,
+        text: value ? "Could not save to Keychain. Try again." : "Could not remove the saved key. Try again.",
+      });
+    } finally {
+      setApiKeyPending(false);
     }
-    onCommitCursorApiKey(trimmed.length > 0 ? trimmed : null);
-  }, [apiKeyDraft, cursorApiKey, onCommitCursorApiKey, cursorApiKeySaveEnabled]);
+  }
 
   useEffect(() => {
-    if (messageOptionsWasOpenRef.current && !messageOptionsOpen) {
-      commitApiKeyIfChanged();
+    if (!messageOptionsOpen) {
+      setApiKeyDraft("");
+      setApiKeyFeedback(null);
     }
-    messageOptionsWasOpenRef.current = messageOptionsOpen;
-  }, [messageOptionsOpen, commitApiKeyIfChanged]);
+  }, [messageOptionsOpen]);
 
   const contextFreePercent = useMemo(() => {
     const contextWindow = contextUsage?.modelContextWindow ?? null;
@@ -927,10 +937,9 @@ export function Composer({
     ) : null;
 
   const messageOptionsHint = useMemo(() => {
-    const apiSegment =
-      (cursorApiKey ?? "").trim() || (apiKeyDraft ?? "").trim() ? " · API" : "";
+    const apiSegment = credentialConfigured ? " · API" : "";
     return `${ACCESS_MODE_LABEL[accessMode]}${apiSegment} · Dictation`;
-  }, [accessMode, apiKeyDraft, cursorApiKey]);
+  }, [accessMode, credentialConfigured]);
 
   const hasCustomSavedDictationModel = (dictationModelId ?? "").trim() !== "";
   const showDictationModelSave =
@@ -1339,13 +1348,9 @@ export function Composer({
                           className="composer-config-popover__subline composer-config-popover__subline--access-hint"
                           id={`${messageOptionsMenuId}-access-hint`}
                         >
-                          Runs use the local Cursor SDK sidecar (`@cursor/sdk`) and its
-                          permission modes. Full access adds{" "}
-                          <span className="cc-font-mono">--force</span> so the agent
-                          can apply changes unattended; read-only and default do not.
-                          Approve/Decline toasts appear when the SDK surfaces
-                          request-approval events; unhandled stream detail stays in the
-                          debug log.
+                          Access sets sandbox options for a new session. The Cursor SDK
+                          controls permissions when resuming an existing session. This
+                          runtime cannot accept tool approvals from Caret.
                         </p>
                       </div>
                       {onDictationSettingsPatch ? (
@@ -1487,21 +1492,53 @@ export function Composer({
                             id={`${messageOptionsMenuId}-apikey-input`}
                             type="password"
                             className="composer-config-api-key-input"
-                            name="cursor-api-key-otp"
+                            name="cursor-api-key"
                             autoComplete="off"
                             autoCapitalize="off"
                             autoCorrect="off"
                             spellCheck={false}
-                            title="Optional. Saved in app settings; forwarded as CURSOR_API_KEY to the Cursor SDK sidecar (@cursor/sdk) when set."
-                            placeholder="Optional"
-                            disabled={disabled || !cursorApiKeySaveEnabled}
+                            placeholder={credentialConfigured ? "Saved in Keychain" : "Paste your API key"}
+                            disabled={disabled || !cursorApiKeySaveEnabled || apiKeyPending}
                             value={apiKeyDraft}
-                            onChange={(e) => setApiKeyDraft(e.target.value)}
-                            onBlur={commitApiKeyIfChanged}
+                            onChange={(e) => {
+                              setApiKeyDraft(e.target.value);
+                              setApiKeyFeedback(null);
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter" && apiKeyDraft.trim()) {
+                                event.preventDefault();
+                                void commitApiKey(apiKeyDraft.trim());
+                              }
+                            }}
                             data-1p-ignore
                             data-lpignore="true"
                             data-bwignore="true"
                           />
+                          <div className="composer-config-popover__subline--actions">
+                            <button
+                              type="button"
+                              className="composer-dictation-save"
+                              disabled={disabled || !cursorApiKeySaveEnabled || apiKeyPending || !apiKeyDraft.trim()}
+                              onClick={() => void commitApiKey(apiKeyDraft.trim())}
+                            >
+                              Save key
+                            </button>
+                            {credentialConfigured ? (
+                              <button
+                                type="button"
+                                className="composer-dictation-linkbtn composer-dictation-linkbtn--danger"
+                                disabled={disabled || !cursorApiKeySaveEnabled || apiKeyPending}
+                                onClick={() => void commitApiKey(null)}
+                              >
+                                Remove saved key
+                              </button>
+                            ) : null}
+                          </div>
+                          {apiKeyFeedback ? (
+                            <p className="composer-config-popover__subline" role={apiKeyFeedback.error ? "alert" : "status"}>
+                              {apiKeyFeedback.text}
+                            </p>
+                          ) : null}
                         </div>
                       ) : null}
                       {agentCliTool ? (
@@ -1604,8 +1641,9 @@ export function Composer({
                     : "composer-submit composer-submit--send composer-submit--in-cluster"
                 }
                 onClick={showStop ? onStop : handleSend}
-                disabled={showStop ? false : blockSend || !text.trim()}
-                aria-label={showStop ? "Stop" : sendLabel}
+                disabled={showStop ? isStopping : blockSend || !text.trim()}
+                aria-label={showStop ? (isStopping ? "Stopping" : "Stop") : sendLabel}
+                title={showStop && isStopping ? "Waiting for cancellation confirmation" : undefined}
               >
                 {showStop ? (
                   <span className="composer-stop-square" aria-hidden />

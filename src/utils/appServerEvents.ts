@@ -9,6 +9,7 @@ export const SUPPORTED_APP_SERVER_METHODS = [
   "codex/event/skills_update_available",
   "thread-remap",
   "connected",
+  "runtime-disconnected",
   "cursor/event/skills_update_available",
   "cursor/parseError",
   "cursor/streamUnknown",
@@ -59,6 +60,7 @@ export const METHODS_ROUTED_IN_USE_APP_SERVER_EVENTS = [
   "account/updated",
   "codex/backgroundThread",
   "connected",
+  "runtime-disconnected",
   "thread-remap",
   "cursor/parseError",
   "cursor/streamUnknown",
@@ -101,6 +103,7 @@ export const METHODS_ROUTED_IN_USE_APP_SERVER_EVENTS = [
 export const APP_SERVER_METHODS_WITH_EXPLICIT_IF_BRANCH = [
   "account/rateLimits/updated",
   "connected",
+  "runtime-disconnected",
   "thread-remap",
   "text-delta",
   "item/commandExecution/outputDelta",

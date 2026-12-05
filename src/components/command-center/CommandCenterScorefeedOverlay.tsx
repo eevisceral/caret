@@ -17,13 +17,16 @@ function scorefeedItemClass(row: CommandCenterTriageRow): string {
     case "active":
       return "info";
     case "completed":
-      return "success";
+      return "info";
     default:
       return "info";
   }
 }
 
 function scorefeedLabel(row: CommandCenterTriageRow): string {
+  if (!row.workspaceConnected) return "Offline";
+  if (row.outcome === "unknown") return "Outcome unknown";
+  if (row.outcome === "cancelled") return "Canceled";
   if (row.hasError) {
     return "Error";
   }
@@ -33,7 +36,7 @@ function scorefeedLabel(row: CommandCenterTriageRow): string {
     case "active":
       return "Active";
     case "completed":
-      return "Done";
+      return "Inactive";
     default:
       return "";
   }

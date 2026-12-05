@@ -96,10 +96,26 @@ export function emitAssistantDelta(workspaceId: string, threadId: string, itemId
   };
 }
 
-export function emitTurnCompleted(workspaceId: string, threadId: string, turnId: string | null, durationMs?: number) {
+export function emitTurnStarted(workspaceId: string, threadId: string, turnId: string) {
+  return {
+    event: {
+      workspace_id: workspaceId,
+      message: { method: "turn-started", params: { threadId, turnId } },
+    },
+  };
+}
+
+export function emitTurnCompleted(
+  workspaceId: string,
+  threadId: string,
+  turnId: string,
+  outcome: "finished" | "error" | "cancelled" | "unknown",
+  durationMs?: number,
+) {
   const params: Record<string, unknown> = {
     threadId,
     turnId,
+    outcome,
   };
   if (durationMs !== undefined) {
     params.duration = durationMs;
@@ -120,6 +136,7 @@ export function interceptDeltaToEvent(
   threadId: string,
   scratch: DeltaScratch,
   update: InteractionUpdate,
+  turnId?: string,
 ): Record<string, unknown> | undefined {
   if (update.type === "text-delta") {
     if (!update.text) return undefined;
@@ -184,7 +201,7 @@ export function interceptDeltaToEvent(
     };
   }
   if (update.type === "turn-ended" && update.usage) {
-    return usageToEvent(workspaceId, threadId, update.usage);
+    return usageToEvent(workspaceId, threadId, update.usage, turnId);
   }
   return undefined;
 }
@@ -256,6 +273,7 @@ export function usageToEvent(
   workspaceId: string,
   threadId: string,
   usage: SdkUsage,
+  turnId?: string,
 ): Record<string, unknown> {
   const breakdown = usageBreakdown(usage);
   return {
@@ -265,6 +283,7 @@ export function usageToEvent(
         method: "thread/tokenUsage/updated",
         params: {
           threadId,
+          turnId,
           tokenUsage: {
             total: breakdown,
             last: breakdown,

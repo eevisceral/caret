@@ -39,6 +39,14 @@ If behavior must work in **both** app and daemon, implement in `src-tauri/src/sh
 | Prompts CRUD (invoke surface) | `src/services/tauri/upstreamSurface.ts` (`prompts_*`), `src-tauri/src/prompts.rs`, `src-tauri/src/shared/prompts_core.rs` |
 | File read/write for config | `src/services/tauri.ts` / `upstreamSurface.ts`, `src-tauri/src/files/mod.rs`, `src-tauri/src/shared/files_core.rs` |
 | Settings persistence (Rust model) | `src-tauri/src/settings/mod.rs`, `src-tauri/src/shared/settings_core.rs`, `src-tauri/src/types.rs`, `src/types.ts` |
+| Cursor credential (Keychain, migration, redaction) | `src-tauri/src/credentials.rs`, commands in `src-tauri/src/lib.rs` (`get_credential_status`, `set_cursor_credential`, `clear_cursor_credential`), UI: `src/components/Composer.tsx` session popover |
+| Backups / retention / export / deletion | `src-tauri/src/storage_ops.rs`, `src-tauri/src/run_journal.rs` (`prune_resolved`), `maintain_storage` in `lib.rs` |
+| Work items, candidates, decisions, check evidence | `src-tauri/src/work_items.rs`, `src-tauri/src/github_checks.rs`, UI: `src/components/WorkItemEditor.tsx` |
+| Worktree registry + isolated-checkout cleanup | `src-tauri/src/isolated_workspace.rs` (`record_created`, `preview`, `cleanup`), `get_isolated_cleanup_preview` / `remove_workspace` in `lib.rs` |
+| Recurring assignments + scheduler | `src-tauri/src/assignments.rs` (store), `src-tauri/src/scheduler.rs` (tick state machine), loop + `RuntimeDispatcher` in `lib.rs`, UI: `src/components/command-center/AssignmentsPanel.tsx` |
+| Token usage ledger (cost, explicit unknowns) | `src-tauri/src/usage_ledger.rs`, recorded in `cursor_sdk_sidecar.rs`, report via `get_usage_report` |
+| External attempts + provider capabilities | `src-tauri/src/external_attempts.rs`, UI in `WorkItemEditor.tsx` ("External attempts") |
+| Team service (identities, scopes, decisions, audit) | `src-tauri/src/service_core.rs` (domain), `src-tauri/src/service_http.rs` (HTTP + client), commands in `lib.rs`, UI: `src/components/command-center/TeamServicePanel.tsx` |
 | New daemon JSON-RPC method | `src-tauri/src/bin/codex_monitor_daemon/rpc.rs`, matching shared core, keep parity with `src/services/tauri.ts` |
 
 ## Frontend layout

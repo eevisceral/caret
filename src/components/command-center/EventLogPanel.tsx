@@ -38,7 +38,7 @@ type EventLogPanelProps = {
 const TRIAGE_TAB_OPTIONS = [
   ["active", "Active"],
   ["waiting", "Waiting"],
-  ["completed", "Done"],
+  ["completed", "Inactive"],
 ] as const;
 
 function emptyTriageMessage(totalRows: number, filter: TriageFilter): string {
@@ -46,7 +46,7 @@ function emptyTriageMessage(totalRows: number, filter: TriageFilter): string {
     return "No agents yet. Add a workspace, then spawn an agent. It shows up here.";
   }
   if (filter === "active") {
-    return "Nothing in flight. Check Waiting for prompts, or Done for idle agents.";
+    return "Nothing in flight. Check Waiting for prompts, or Inactive for idle agents.";
   }
   if (filter === "waiting") {
     return "Nothing needs you right now—approvals and reviews show up here.";
@@ -202,6 +202,10 @@ export function EventLogPanel({
           filteredRows.map((e) => {
             const vk = rowVisualKind(e);
             const msg = e.hasError && e.errorDetail ? e.errorDetail : e.previewMessage;
+            const status = !e.workspaceConnected ? "offline" :
+              e.outcome === "unknown" ? "outcome unknown" :
+              e.outcome === "cancelled" ? "canceled" :
+              e.hasError ? "failed" : null;
             return (
               <li key={e.id} className="cc-event-log__li">
                 <button
@@ -225,8 +229,8 @@ export function EventLogPanel({
                       ·{" "}
                     </span>
                     {e.threadLabel}
-                    {!e.workspaceConnected ? (
-                      <span className="cc-event-log__offline-mark"> · offline</span>
+                    {status ? (
+                      <span className="cc-event-log__offline-mark"> · {status}</span>
                     ) : null}
                   </span>
                   <span className="cc-event-log__msg">{msg}</span>

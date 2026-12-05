@@ -11,6 +11,7 @@ export type MapWorkspaceContextMenuProps = {
   recentThreads: ThreadSummary[];
   onClose: () => void;
   onConnect?: () => void;
+  onNewIsolatedAgent?: () => void;
   onNewThread?: () => void;
   onSelectThread: (threadId: string) => void;
   onFrameWorkspace: () => void;
@@ -19,6 +20,10 @@ export type MapWorkspaceContextMenuProps = {
   onRevealInFileManager?: () => void;
   onCopyPath?: () => void;
   onRemoveWorkspace?: () => void;
+  /** Designate this workspace as a bot-run department (org chart). */
+  onToggleDepartment?: () => void;
+  /** Current designation, for the toggle label. */
+  isDepartment?: boolean;
 };
 
 export function MapWorkspaceContextMenu({
@@ -29,12 +34,15 @@ export function MapWorkspaceContextMenu({
   onClose,
   onConnect,
   onNewThread,
+  onNewIsolatedAgent,
   onSelectThread,
   onFrameWorkspace,
   onFocusWorkspace,
   onRevealInFileManager,
   onCopyPath,
   onRemoveWorkspace,
+  onToggleDepartment,
+  isDepartment = false,
 }: MapWorkspaceContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -112,6 +120,26 @@ export function MapWorkspaceContextMenu({
           onClick={() => runAndClose(onNewThread)}
         >
           New agent
+        </button>
+      ) : null}
+      {onToggleDepartment ? (
+        <button
+          type="button"
+          className="cc-map-pane-menu__item cc-font-mono"
+          role="menuitem"
+          onClick={() => runAndClose(onToggleDepartment)}
+        >
+          {isDepartment ? "Remove department designation" : "Designate as bot-run department"}
+        </button>
+      ) : null}
+      {onNewIsolatedAgent ? (
+        <button
+          type="button"
+          className="cc-map-pane-menu__item cc-font-mono"
+          role="menuitem"
+          onClick={() => runAndClose(onNewIsolatedAgent)}
+        >
+          New isolated agent
         </button>
       ) : null}
       {recentThreads.length ? (

@@ -25,6 +25,11 @@ export type CommandPaletteProps = {
   activeThreadId: string | null;
 
   onAddWorkspace?: () => void;
+  onOpenBoard?: () => void;
+  onOpenAssignments?: () => void;
+  onOpenStrategy?: () => void;
+  onOpenTeamService?: () => void;
+  onResumeTutorial?: () => void;
   onCycleWorkspace?: () => void;
   onPreviousWorkspace?: () => void;
   onNextWorkspace?: () => void;
@@ -97,6 +102,11 @@ export function CommandPalette({
   activeWorkspaceId,
   activeThreadId,
   onAddWorkspace,
+  onOpenBoard,
+  onOpenAssignments,
+  onOpenStrategy,
+  onOpenTeamService,
+  onResumeTutorial,
   onCycleWorkspace,
   onPreviousWorkspace,
   onNextWorkspace,
@@ -212,6 +222,55 @@ export function CommandPalette({
         undefined,
         ["add", "open", "new", "project", "folder", "import"],
         onAddWorkspace,
+      );
+    }
+
+    if (onOpenBoard) {
+      pushAction("board", "Open Board", "Workspace discussions and claimable tasks", undefined,
+        ["board", "channels", "messages", "tasks", "handoff"], onOpenBoard);
+    }
+
+    if (onOpenAssignments) {
+      pushAction(
+        "assignments",
+        "Recurring assignments…",
+        "Watch a GitHub branch for failing checks and dispatch repair agents",
+        undefined,
+        ["assign", "recurring", "ci", "schedule", "automation", "standing"],
+        onOpenAssignments,
+      );
+    }
+
+    if (onResumeTutorial) {
+      pushAction(
+        "resume-tutorial",
+        "Resume tutorial",
+        "Show the getting-started mission strip again",
+        undefined,
+        ["tutorial", "mission", "getting started", "help", "learn"],
+        onResumeTutorial,
+      );
+    }
+
+    if (onOpenStrategy) {
+      pushAction(
+        "strategy",
+        "Strategy…",
+        "Goals, resources, and the org's stats",
+        undefined,
+        ["goals", "stats", "progress", "rank", "budget", "strategy"],
+        onOpenStrategy,
+      );
+    }
+
+    if (onOpenTeamService) {
+      pushAction(
+        "team-service",
+        "Team service…",
+        "Shared control state, identities, and audit for handoff",
+        undefined,
+        ["team", "service", "handoff", "identity", "audit", "governance"],
+        onOpenTeamService,
       );
     }
 
@@ -425,6 +484,11 @@ export function CommandPalette({
     activeWorkspaceId,
     activeThreadId,
     onAddWorkspace,
+    onOpenBoard,
+  onOpenAssignments,
+    onOpenStrategy,
+    onOpenTeamService,
+    onResumeTutorial,
     onCycleWorkspace,
     onPreviousWorkspace,
     onNextWorkspace,

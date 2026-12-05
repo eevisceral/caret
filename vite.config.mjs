@@ -28,6 +28,18 @@ export default defineConfig({
   },
   plugins: [react()],
 
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ["react", "react-dom/client"],
+          map: ["@xyflow/react", "dagre"],
+          markdown: ["react-markdown", "remark-gfm", "prismjs"],
+        },
+      },
+    },
+  },
+
   clearScreen: false,
   server: {
     port: 1420,

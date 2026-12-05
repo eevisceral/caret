@@ -6,9 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::env;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
 use tauri::menu::{Menu, MenuItemBuilder, PredefinedMenuItem, Submenu};
 use tauri::{
     AppHandle, Emitter, Manager, State, UserAttentionType, WebviewUrl, WebviewWindowBuilder,
@@ -16,14 +14,32 @@ use tauri::{
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
+mod assignments;
+mod board;
+mod candidate_integration;
+mod credentials;
 mod cursor_sdk_sidecar;
 mod dictation;
+mod external_attempts;
 mod git_repo_scan;
+mod github_checks;
+mod goals;
+mod isolated_workspace;
+mod outcome_ledger;
+mod run_journal;
+mod scheduler;
+mod service_core;
+mod service_http;
 mod slash_catalog;
+mod storage_ops;
+mod strategy;
 mod terminal;
+mod usage_ledger;
+mod work_items;
 mod workspace_file_index;
 mod workspace_walk_denylist;
 
+use credentials::CredentialStore;
 use cursor_sdk_sidecar::SdkBridge;
 
 use terminal::{terminal_close, terminal_open, terminal_resize, terminal_write};
@@ -222,6 +238,12 @@ struct WorkspaceSettings {
         rename = "cloneSourceWorkspaceId"
     )]
     clone_source_workspace_id: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        rename = "baseRevision"
+    )]
+    base_revision: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "gitRoot")]
     git_root: Option<String>,
     #[serde(
@@ -242,6 +264,9 @@ struct WorkspaceSettings {
         rename = "worktreeSetupScript"
     )]
     worktree_setup_script: Option<String>,
+    /// Designated as a bot-run department (org chart legibility).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    is_department: Option<bool>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -263,40 +288,191 @@ pub(crate) struct AppServerEvent {
 }
 
 /// Per-thread turn id counter; agent persistence lives in the Node `@cursor/sdk` bridge.
-struct ConversationSession {
-    next_id: AtomicU64,
-}
-
 struct AppState {
     workspaces: Mutex<HashMap<String, WorkspaceEntry>>,
     /// Local PTY sessions for the in-app debug terminal (xterm + shell).
     terminals: terminal::SessionRegistry,
     /// Shared so the stdout task can remove the entry when the stream ends.
-    conversations: Arc<Mutex<HashMap<String, Arc<ConversationSession>>>>, // key: "{workspace_id}:{thread_id}"
+    attached_threads: Mutex<HashSet<String>>,
     /// Keys `{workspace_id}:{thread_id}` for threads created via `start_thread` before their first `send_user_message`.
     /// The first **`@cursor/sdk`** send omits **`resume`** so **`Agent.create`** runs for provisional ids.
     pending_sdk_first_send_skip_resume_keys: Mutex<HashSet<String>>,
     storage_path: PathBuf,
+    work_items_lock: Mutex<()>,
     sdk_bridge: SdkBridge,
+    /// Keychain-backed Cursor API key storage.
+    credentials: credentials::KeychainStore,
+    /// Serializes assignment store access between commands and the scheduler.
+    assignments_lock: Mutex<()>,
+    /// Latest scheduler tick outcome per assignment, for the UI status panel.
+    scheduler_status: Mutex<HashMap<String, scheduler::TickOutcome>>,
+    /// Local team-service host, when started.
+    service: Mutex<Option<service_http::ServiceHandle>>,
+}
+
+fn app_settings_path_for(storage: &Path) -> PathBuf {
+    storage.with_file_name("app_settings.json")
+}
+
+/// Backs up the durable stores and prunes resolved runs older than the
+/// retention window. Runs at startup; failures never block the app.
+fn maintain_storage(state: &AppState) {
+    let storage = &state.storage_path;
+    if let Err(error) = storage_ops::create_backups(storage, 5) {
+        eprintln!("[caret] backup pass failed: {error}");
+    }
+    // Outcome ledger retention (180 days; the redacted export keeps the rest).
+    {
+        let path = outcome_ledger_store_path(state);
+        let now = run_journal::now_ms();
+        let retention = 180 * 24 * 60 * 60 * 1000;
+        if let Err(error) = outcome_ledger::prune(&path, now, retention) {
+            eprintln!("[caret] outcome retention failed: {error}");
+        }
+    }
+    let journal = run_journal::RunJournal(storage.with_file_name("run-journal.json"));
+    match journal.prune_resolved(run_journal::now_ms()) {
+        Ok(0) => {}
+        Ok(removed) => eprintln!("[caret] retention removed {removed} resolved run records."),
+        Err(error) => eprintln!("[caret] retention pass failed: {error}"),
+    }
+}
+
+#[tauri::command]
+async fn export_caret_data(
+    destination: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let storage = state.storage_path.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let destination = PathBuf::from(destination.trim());
+        if destination.as_os_str().is_empty() {
+            return Err("Choose a file path for the export.".to_owned());
+        }
+        storage_ops::export_to(&storage, &destination)
+            .map(|path| path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn delete_work_item(
+    workspace_id: String,
+    thread_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let _guard = state.work_items_lock.lock().await;
+    let path = state.storage_path.with_file_name("work-items.json");
+    tauri::async_runtime::spawn_blocking(move || {
+        work_items::delete(&path, &workspace_id, &thread_id)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 impl AppState {
-    fn load(app: AppHandle) -> Self {
+    fn load(app: AppHandle) -> Result<Self, String> {
         let storage_path = app
             .path()
             .app_data_dir()
-            .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| ".".into()))
+            .map_err(|error| format!("Could not locate Caret’s data directory: {error}"))?
             .join("workspaces.json");
-        let workspaces = read_workspaces(&storage_path).unwrap_or_default();
-        Self {
+        let workspaces = read_workspaces(&storage_path).map_err(|error| {
+            format!(
+                "Could not open Caret’s workspaces at {}: {error}",
+                storage_path.display()
+            )
+        })?;
+        Ok(Self {
             workspaces: Mutex::new(workspaces),
             terminals: terminal::new_session_registry(),
-            conversations: Arc::new(Mutex::new(HashMap::new())),
+            attached_threads: Mutex::new(HashSet::new()),
             pending_sdk_first_send_skip_resume_keys: Mutex::new(HashSet::new()),
+            sdk_bridge: SdkBridge::new(storage_path.with_file_name("run-journal.json")),
             storage_path,
-            sdk_bridge: SdkBridge::new(),
-        }
+            work_items_lock: Mutex::new(()),
+            credentials: credentials::KeychainStore,
+            assignments_lock: Mutex::new(()),
+            scheduler_status: Mutex::new(HashMap::new()),
+            service: Mutex::new(None),
+        })
     }
+}
+
+fn assignments_store_path(state: &AppState) -> PathBuf {
+    state
+        .storage_path
+        .with_file_name(assignments::ASSIGNMENTS_FILE)
+}
+
+fn work_items_store_path(state: &AppState) -> PathBuf {
+    state.storage_path.with_file_name("work-items.json")
+}
+
+fn ledger_path_for(store: &Path) -> PathBuf {
+    usage_ledger::ledger_path(store.parent().unwrap_or_else(|| Path::new(".")))
+}
+
+fn service_state_path(state: &AppState) -> PathBuf {
+    state
+        .storage_path
+        .with_file_name(service_core::SERVICE_FILE)
+}
+
+fn goals_store_path(state: &AppState) -> PathBuf {
+    state.storage_path.with_file_name(goals::GOALS_FILE)
+}
+
+fn outcome_ledger_store_path(state: &AppState) -> PathBuf {
+    state
+        .storage_path
+        .with_file_name(outcome_ledger::OUTCOME_LEDGER_FILE)
+}
+
+/// Records one outcome event; failures never block the triggering action.
+fn record_outcome(state: &AppState, event: outcome_ledger::NewOutcome, now_ms: u64) {
+    let path = outcome_ledger_store_path(state);
+    if let Err(error) = outcome_ledger::record(&path, event, now_ms) {
+        tracing::warn!(%error, "Could not record an outcome event");
+    }
+}
+
+fn service_admin_token() -> Result<String, String> {
+    let store = credentials::KeychainStore;
+    store
+        .load(credentials::KEYCHAIN_SERVICE, "caret-service-admin")?
+        .ok_or_else(|| "Start the team service once to create its admin credential.".to_owned())
+}
+
+/// Migrates a legacy plaintext settings key into the Keychain. Runs before
+/// any settings read; failures keep the settings copy so no secret is lost.
+fn migrate_credentials(state: &AppState) {
+    if let Err(error) = credentials::migrate_plaintext(
+        &state.credentials,
+        &app_settings_path_for(&state.storage_path),
+    ) {
+        eprintln!("[caret] {error}");
+    }
+}
+
+/// Status reported to the UI. Never contains the secret itself.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CredentialStatus {
+    configured: bool,
+    source: credentials::CredentialSource,
+}
+
+fn credential_status(state: &AppState) -> Result<CredentialStatus, String> {
+    let (_, source) = credentials::stored_credential(
+        &state.credentials,
+        &app_settings_path_for(&state.storage_path),
+    )?;
+    Ok(CredentialStatus {
+        configured: source != credentials::CredentialSource::None,
+        source,
+    })
 }
 
 /// Map / sidebar ordering: explicit `sort_order` first, then name, then id for stability.
@@ -347,10 +523,11 @@ fn next_workspace_sort_order(map: &HashMap<String, WorkspaceEntry>) -> f64 {
 }
 
 fn read_workspaces(path: &PathBuf) -> Result<HashMap<String, WorkspaceEntry>, String> {
-    if !path.exists() {
-        return Ok(HashMap::new());
-    }
-    let data = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let data = match std::fs::read_to_string(path) {
+        Ok(data) => data,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(HashMap::new()),
+        Err(error) => return Err(error.to_string()),
+    };
     let mut list: Vec<WorkspaceEntry> = serde_json::from_str(&data).map_err(|e| e.to_string())?;
 
     let max_so = list
@@ -380,18 +557,24 @@ fn read_workspaces(path: &PathBuf) -> Result<HashMap<String, WorkspaceEntry>, St
 }
 
 fn write_workspaces(path: &PathBuf, entries: &[WorkspaceEntry]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let data = serde_json::to_string_pretty(entries).map_err(|e| e.to_string())?;
-    std::fs::write(path, data).map_err(|e| e.to_string())
+    let parent = path
+        .parent()
+        .ok_or("The workspace settings directory is unavailable.")?;
+    std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let mut staged = tempfile::NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
+    serde_json::to_writer_pretty(&mut staged, entries).map_err(|error| error.to_string())?;
+    staged
+        .as_file()
+        .sync_all()
+        .map_err(|error| error.to_string())?;
+    staged.persist(path).map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 fn app_settings_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     Ok(dir.join("app_settings.json"))
 }
-
 fn default_app_settings_value() -> Value {
     serde_json::from_str(include_str!("../default_app_settings.json")).expect(
         "default_app_settings.json must be valid JSON and match the bundled AppSettings shape",
@@ -440,27 +623,26 @@ fn write_app_settings_file(path: &PathBuf, value: &Value) -> Result<(), String> 
 #[tauri::command]
 fn get_app_settings(app: AppHandle) -> Result<Value, String> {
     let path = app_settings_path(&app)?;
-    read_merged_app_settings(&path)
+    let mut value = read_merged_app_settings(&path)?;
+    // Credentials never travel through general settings IPC.
+    credentials::strip_legacy_field(&mut value);
+    Ok(value)
 }
 
 #[tauri::command]
 async fn update_app_settings(
     app: AppHandle,
-    state: State<'_, AppState>,
-    settings: Value,
+    _state: State<'_, AppState>,
+    mut settings: Value,
 ) -> Result<Value, String> {
     if !settings.is_object() {
         return Err("settings must be a JSON object".to_string());
     }
-    let previous_key = resolve_cursor_api_key_for_agent(&app);
+    // Credentials are managed by the dedicated commands only; never persist
+    // or overwrite them through settings.
+    credentials::strip_legacy_field(&mut settings);
     let path = app_settings_path(&app)?;
     write_app_settings_file(&path, &settings)?;
-    if settings.get("cursorCloudApiKey").is_some() {
-        let next_key = resolve_cursor_api_key_for_agent(&app);
-        if previous_key != next_key {
-            state.sdk_bridge.shutdown().await;
-        }
-    }
     Ok(settings)
 }
 
@@ -538,30 +720,421 @@ fn validate_cursor_bin(cursor_bin: &Option<String>) -> Result<(), String> {
     Ok(())
 }
 
-/// Cursor API key: optional value from app settings (`cursorCloudApiKey`), else `CURSOR_API_KEY` in
-/// the Tauri process environment (same as prior behavior when no app key is set).
+/// Cursor API key: Keychain first, then any legacy plaintext settings copy
+/// that has not migrated, then `CURSOR_API_KEY` in the Tauri process
+/// environment (handy for development).
 pub(crate) fn resolve_cursor_api_key_for_agent(app: &AppHandle) -> Option<String> {
-    let path = app_settings_path(app).ok()?;
-    let settings = read_merged_app_settings(&path).ok()?;
-    if let Some(s) = settings.get("cursorCloudApiKey").and_then(|v| v.as_str()) {
-        let t = s.trim();
-        if !t.is_empty() {
-            return Some(t.to_string());
+    let Ok(path) = app_settings_path(app) else {
+        return env::var("CURSOR_API_KEY")
+            .ok()
+            .filter(|k| !k.trim().is_empty());
+    };
+    let store = credentials::KeychainStore;
+    credentials::resolve_credential(&store, &path, env::var("CURSOR_API_KEY").ok())
+        .ok()
+        .and_then(|(secret, _)| secret)
+}
+
+#[tauri::command]
+fn get_credential_status(state: State<'_, AppState>) -> Result<CredentialStatus, String> {
+    credential_status(&state)
+}
+
+#[tauri::command]
+async fn set_cursor_credential(
+    secret: String,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<CredentialStatus, String> {
+    credentials::save_credential(&state.credentials, &secret)?;
+    let status = credential_status(&state)?;
+    // The runtime reads the key when the sidecar starts; restart it so the
+    // new credential takes effect.
+    state.sdk_bridge.shutdown(&app).await;
+    Ok(status)
+}
+
+#[tauri::command]
+async fn clear_cursor_credential(
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<CredentialStatus, String> {
+    credentials::clear_credential(&state.credentials, &app_settings_path(&app)?)?;
+    let status = credential_status(&state)?;
+    state.sdk_bridge.shutdown(&app).await;
+    Ok(status)
+}
+
+/// A work item plus the runtime facts that make its evidence fresh or stale.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkItemView {
+    #[serde(flatten)]
+    item: work_items::WorkItem,
+    /// Current HEAD of the isolated checkout, when it is a Git checkout.
+    checkout_head: Option<String>,
+}
+
+fn checkout_head_of(path: &str) -> Option<String> {
+    let repo = git2::Repository::open(std::path::Path::new(path)).ok()?;
+    let head = repo.head().ok()?.peel_to_commit().ok()?;
+    Some(head.id().to_string())
+}
+
+#[tauri::command]
+async fn list_work_items(
+    workspace_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<WorkItemView>, String> {
+    let workspace = state
+        .workspaces
+        .lock()
+        .await
+        .get(&workspace_id)
+        .cloned()
+        .ok_or("Workspace not found.")?;
+    let _guard = state.work_items_lock.lock().await;
+    let items = work_items::list(
+        &state.storage_path.with_file_name("work-items.json"),
+        &workspace_id,
+    )
+    .map_err(|error| format!("Could not read work items: {error}"))?;
+    drop(_guard);
+    let checkout_head = if workspace.settings.base_revision.is_some() {
+        let path = workspace.path;
+        tauri::async_runtime::spawn_blocking(move || checkout_head_of(&path))
+            .await
+            .map_err(|error| error.to_string())?
+    } else {
+        None
+    };
+    Ok(items
+        .into_iter()
+        .map(|item| WorkItemView {
+            item,
+            checkout_head: checkout_head.clone(),
+        })
+        .collect())
+}
+
+#[tauri::command]
+async fn save_work_item(
+    workspace_id: String,
+    input: work_items::WorkItemInput,
+    state: State<'_, AppState>,
+) -> Result<work_items::WorkItem, String> {
+    let _guard = state.work_items_lock.lock().await;
+    let workspaces = state.workspaces.lock().await;
+    if !workspaces.contains_key(&workspace_id) {
+        return Err("Workspace not found.".to_owned());
+    }
+    work_items::save(
+        &state.storage_path.with_file_name("work-items.json"),
+        workspace_id,
+        input,
+    )
+}
+
+#[tauri::command]
+async fn update_work_candidate(
+    workspace_id: String,
+    thread_id: String,
+    revision: u32,
+    action: work_items::CandidateAction,
+    state: State<'_, AppState>,
+) -> Result<work_items::WorkItem, String> {
+    let _guard = state.work_items_lock.lock().await;
+    let workspace = state
+        .workspaces
+        .lock()
+        .await
+        .get(&workspace_id)
+        .cloned()
+        .ok_or("Workspace not found.")?;
+    let base = workspace
+        .settings
+        .base_revision
+        .ok_or("Open an isolated checkout to review a candidate.")?;
+    let store = state.storage_path.with_file_name("work-items.json");
+    let action_kind = action_kind_of(&action);
+    let now_ms = run_journal::now_ms();
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        work_items::update_candidate(
+            &store,
+            &workspace_id,
+            &thread_id,
+            revision,
+            std::path::Path::new(&workspace.path),
+            &base,
+            action,
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+    let outcome = outcome?;
+    // Record the transition on the outcome ledger (stats SSOT). The key
+    // embeds the commit + revision so a replayed action cannot double count.
+    if let Some(candidate) = outcome.candidates.last() {
+        if let Some(kind) = action_kind {
+            record_outcome(
+                &state,
+                outcome_ledger::NewOutcome {
+                    kind,
+                    key: outcome_ledger::event_key(
+                        kind,
+                        &format!("{}:{}:{}", outcome.thread_id, revision, candidate.commit),
+                    ),
+                    goal_id: outcome.goal_id.clone(),
+                    workspace_id: outcome.workspace_id.clone(),
+                    thread_id: Some(outcome.thread_id.clone()),
+                    revision: Some(candidate.commit.clone()),
+                    tokens: None,
+                    note: None,
+                },
+                now_ms,
+            );
         }
     }
-    env::var("CURSOR_API_KEY").ok()
+    check_goal_completion(&state, outcome.goal_id.as_deref()).await;
+    Ok(outcome)
+}
+
+/// The outcome kind a candidate action maps to, if it records one.
+fn action_kind_of(action: &work_items::CandidateAction) -> Option<outcome_ledger::OutcomeKind> {
+    match action {
+        work_items::CandidateAction::Record => Some(outcome_ledger::OutcomeKind::CandidateRecorded),
+        work_items::CandidateAction::Decide { accepted, .. } => {
+            if *accepted {
+                Some(outcome_ledger::OutcomeKind::CandidateAccepted)
+            } else {
+                Some(outcome_ledger::OutcomeKind::CandidateDeclined)
+            }
+        }
+    }
+}
+
+/// Marks a goal completed by evidence when its accepted-candidate count
+/// reaches the requirement, and records the outcome event exactly once.
+async fn check_goal_completion(state: &AppState, goal_id: Option<&str>) {
+    let Some(goal_id) = goal_id else { return };
+    let Ok(Some(goal)) = goals::get(&goals_store_path(state), goal_id) else {
+        return;
+    };
+    if goal.status != goals::GoalStatus::Active {
+        return;
+    }
+    let events_path = outcome_ledger_store_path(state);
+    let goal_id_owned = goal_id.to_owned();
+    let count = tauri::async_runtime::spawn_blocking(move || {
+        outcome_ledger::count_kind(
+            &events_path,
+            outcome_ledger::OutcomeKind::CandidateAccepted,
+            Some(&goal_id_owned),
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())
+    .ok()
+    .and_then(|count| count.ok());
+    let Some(count) = count else { return };
+    if count >= goal.min_accepted {
+        if let Ok(Some(updated)) =
+            goals::mark_completed_if_active(&goals_store_path(state), goal_id)
+        {
+            let now_ms = run_journal::now_ms();
+            record_outcome(
+                state,
+                outcome_ledger::NewOutcome {
+                    kind: outcome_ledger::OutcomeKind::GoalCompleted,
+                    key: outcome_ledger::event_key(
+                        outcome_ledger::OutcomeKind::GoalCompleted,
+                        &updated.id,
+                    ),
+                    goal_id: Some(updated.id.clone()),
+                    workspace_id: updated.workspace_id.clone(),
+                    thread_id: None,
+                    revision: None,
+                    tokens: None,
+                    note: Some(updated.title.clone()),
+                },
+                now_ms,
+            );
+        }
+    }
+}
+
+#[tauri::command]
+async fn promote_work_candidate(
+    workspace_id: String,
+    thread_id: String,
+    revision: u32,
+    commit: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let _guard = state.work_items_lock.lock().await;
+    let workspace = state
+        .workspaces
+        .lock()
+        .await
+        .get(&workspace_id)
+        .cloned()
+        .ok_or("Workspace not found.")?;
+    let path = state.storage_path.with_file_name("work-items.json");
+    tauri::async_runtime::spawn_blocking(move || {
+        work_items::promote_candidate(
+            &path,
+            std::path::Path::new(&workspace.path),
+            &workspace_id,
+            &thread_id,
+            revision,
+            &commit,
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+async fn candidate_source(
+    state: &AppState,
+    workspace_id: &str,
+) -> Result<(WorkspaceEntry, WorkspaceEntry), String> {
+    let workspaces = state.workspaces.lock().await;
+    let workspace = workspaces.get(workspace_id).ok_or("Workspace not found.")?;
+    let id = workspace
+        .settings
+        .clone_source_workspace_id
+        .as_ref()
+        .ok_or("This checkout has no source workspace.")?;
+    let source = workspaces
+        .get(id)
+        .ok_or("The source workspace is no longer on the map.")?;
+    Ok((workspace.clone(), source.clone()))
+}
+
+fn open_integration_source(
+    checkout: &WorkspaceEntry,
+    source: &WorkspaceEntry,
+) -> Result<Repository, String> {
+    let checkout_repo = Repository::open(&checkout.path).map_err(|error| error.to_string())?;
+    let source_repo = Repository::open(&source.path).map_err(|error| error.to_string())?;
+    let canonical = |repo: &Repository| {
+        repo.commondir()
+            .canonicalize()
+            .map_err(|error| error.to_string())
+    };
+    if !checkout_repo.is_worktree() || canonical(&checkout_repo)? != canonical(&source_repo)? {
+        return Err(
+            "The candidate checkout is no longer linked to the source repository.".to_owned(),
+        );
+    }
+    Ok(source_repo)
+}
+
+#[tauri::command]
+async fn get_candidate_integration_target(
+    workspace_id: String,
+    state: State<'_, AppState>,
+) -> Result<candidate_integration::IntegrationTarget, String> {
+    let (checkout, source) = candidate_source(&state, &workspace_id).await?;
+    let repo = open_integration_source(&checkout, &source)?;
+    candidate_integration::target(&repo)
+}
+
+#[tauri::command]
+async fn integrate_work_candidate(
+    workspace_id: String,
+    thread_id: String,
+    revision: u32,
+    commit: String,
+    target_branch: String,
+    target_revision: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let _guard = state.work_items_lock.lock().await;
+    let (checkout, source) = candidate_source(&state, &workspace_id).await?;
+    let path = state.storage_path.with_file_name("work-items.json");
+    tauri::async_runtime::spawn_blocking(move || {
+        work_items::accepted_candidate_id(&path, &workspace_id, &thread_id, revision, &commit)?;
+        let oid = git2::Oid::from_str(&commit).map_err(|error| error.to_string())?;
+        let repo = open_integration_source(&checkout, &source)?;
+        candidate_integration::integrate(&repo, &target_branch, &target_revision, oid)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn refresh_candidate_checks(
+    workspace_id: String,
+    thread_id: String,
+    revision: u32,
+    commit: String,
+    state: State<'_, AppState>,
+) -> Result<work_items::WorkItem, String> {
+    let (checkout, source) = candidate_source(&state, &workspace_id).await?;
+    open_integration_source(&checkout, &source)?;
+    let path = state.storage_path.with_file_name("work-items.json");
+    work_items::check_evidence_target(&path, &workspace_id, &thread_id, revision, &commit)?;
+    let repository = github_checks::origin(std::path::Path::new(&source.path))?;
+    let evidence = github_checks::fetch(repository.clone(), &commit).await?;
+    let _guard = state.work_items_lock.lock().await;
+    let (checkout, source) = candidate_source(&state, &workspace_id).await?;
+    open_integration_source(&checkout, &source)?;
+    if github_checks::origin(std::path::Path::new(&source.path))? != repository {
+        return Err(
+            "Origin changed while loading checks. Retry against the current repository.".to_owned(),
+        );
+    }
+    work_items::record_check_evidence(
+        &path,
+        &workspace_id,
+        &thread_id,
+        revision,
+        &commit,
+        evidence,
+    )
+}
+
+#[tauri::command]
+async fn get_work_candidate_diff(
+    workspace_id: String,
+    thread_id: String,
+    commit: String,
+    state: State<'_, AppState>,
+) -> Result<work_items::CandidateDiff, String> {
+    let workspace = state
+        .workspaces
+        .lock()
+        .await
+        .get(&workspace_id)
+        .cloned()
+        .ok_or("Workspace not found.")?;
+    let path = state.storage_path.with_file_name("work-items.json");
+    tauri::async_runtime::spawn_blocking(move || {
+        work_items::candidate_diff(
+            &path,
+            &workspace_id,
+            &thread_id,
+            &commit,
+            std::path::Path::new(&workspace.path),
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 async fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<WorkspaceInfo>, String> {
     let workspaces = state.workspaces.lock().await;
-    let conversations = state.conversations.lock().await;
+    let runtime_running = state.sdk_bridge.is_running().await;
+    let conversations = state.attached_threads.lock().await;
     let mut result = Vec::new();
     for entry in workspaces.values() {
         // Check if workspace has any active conversations
-        let connected = conversations
-            .keys()
-            .any(|key| key.starts_with(&format!("{}:", entry.id)));
+        let connected = runtime_running
+            && conversations
+                .iter()
+                .any(|key| key.starts_with(&format!("{}:", entry.id)));
         result.push(WorkspaceInfo {
             id: entry.id.clone(),
             name: entry.name.clone(),
@@ -700,23 +1273,94 @@ async fn add_workspace(
 }
 
 #[tauri::command]
+async fn create_isolated_workspace(
+    workspace_id: String,
+    state: State<'_, AppState>,
+) -> Result<WorkspaceInfo, String> {
+    let source = state
+        .workspaces
+        .lock()
+        .await
+        .get(&workspace_id)
+        .cloned()
+        .ok_or("Workspace not found.")?;
+    let entry = create_isolated_entry(&state, &source, None).await?;
+    Ok(WorkspaceInfo {
+        id: entry.id,
+        name: entry.name,
+        path: entry.path,
+        cursor_bin: entry.cursor_bin,
+        connected: false,
+        settings: entry.settings,
+    })
+}
+
+#[tauri::command]
 async fn remove_workspace(
     id: String,
+    cleanup: Option<bool>,
+    discard_changes: Option<bool>,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<(), String> {
+    let cleanup_requested = cleanup.unwrap_or(false);
     {
         let mut workspaces = state.workspaces.lock().await;
-        workspaces.remove(&id);
-        let list = workspace_entries_sorted_for_persist(&workspaces);
+        let Some(entry) = workspaces.get(&id) else {
+            return Ok(());
+        };
+        if cleanup_requested {
+            let prefix = format!("{id}:");
+            if state
+                .attached_threads
+                .lock()
+                .await
+                .iter()
+                .any(|key| key.starts_with(&prefix))
+            {
+                return Err(
+                    "This checkout still has attached agents. Archive them before removing it."
+                        .to_owned(),
+                );
+            }
+            let source_id = entry
+                .settings
+                .clone_source_workspace_id
+                .as_ref()
+                .ok_or("Only isolated checkouts created by Caret can be cleaned up here.")?;
+            let source = workspaces
+                .get(source_id)
+                .ok_or("The source workspace is no longer on the map.")?
+                .path
+                .clone();
+            let checkout = entry.path.clone();
+            let registry_path = state
+                .storage_path
+                .with_file_name(isolated_workspace::REGISTRY_FILE);
+            let workspace_id = id.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                isolated_workspace::cleanup(
+                    &registry_path,
+                    &workspace_id,
+                    Path::new(&checkout),
+                    Path::new(&source),
+                    discard_changes.unwrap_or(false),
+                )
+            })
+            .await
+            .map_err(|error| error.to_string())??;
+        }
+        let mut list = workspace_entries_sorted_for_persist(&workspaces);
+        list.retain(|entry| entry.id != id);
         write_workspaces(&state.storage_path, &list)?;
+        workspaces.remove(&id);
     }
 
     let prefix = format!("{id}:");
     let thread_ids = {
-        let mut conversations = state.conversations.lock().await;
+        let mut conversations = state.attached_threads.lock().await;
         let keys_to_remove: Vec<String> = conversations
-            .keys()
+            .iter()
             .filter(|key| key.starts_with(&prefix))
             .cloned()
             .collect();
@@ -749,6 +1393,57 @@ async fn remove_workspace(
     Ok(())
 }
 
+/// What removing this isolated checkout would delete or keep.
+#[tauri::command]
+async fn get_isolated_cleanup_preview(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<isolated_workspace::CleanupPreview, String> {
+    let (checkout_path, source_workspace_id) = {
+        let workspaces = state.workspaces.lock().await;
+        let entry = workspaces.get(&id).ok_or("Workspace not found.")?;
+        (
+            entry.path.clone(),
+            entry.settings.clone_source_workspace_id.clone(),
+        )
+    };
+    let Some(source_id) = source_workspace_id else {
+        return Err("Only isolated checkouts created by Caret can be cleaned up here.".to_owned());
+    };
+    let source_path = state
+        .workspaces
+        .lock()
+        .await
+        .get(&source_id)
+        .map(|entry| entry.path.clone())
+        .ok_or("The source workspace is no longer on the map.")?;
+    let registry_path = state
+        .storage_path
+        .with_file_name(isolated_workspace::REGISTRY_FILE);
+    let leased = state
+        .attached_threads
+        .lock()
+        .await
+        .iter()
+        .any(|key| key.starts_with(&format!("{id}:")));
+    let mut preview = tauri::async_runtime::spawn_blocking(move || {
+        isolated_workspace::preview(
+            &registry_path,
+            &id,
+            std::path::Path::new(&checkout_path),
+            std::path::Path::new(&source_path),
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    if leased {
+        preview
+            .blockers
+            .push("This checkout still has attached agents.".to_owned());
+    }
+    Ok(preview)
+}
+
 #[tauri::command]
 async fn update_workspace_settings(
     id: String,
@@ -769,10 +1464,12 @@ async fn update_workspace_settings(
     };
     write_workspaces(&state.storage_path, &list)?;
 
-    let conversations = state.conversations.lock().await;
-    let connected = conversations
-        .keys()
-        .any(|key| key.starts_with(&format!("{}:", id)));
+    let runtime_running = state.sdk_bridge.is_running().await;
+    let conversations = state.attached_threads.lock().await;
+    let connected = runtime_running
+        && conversations
+            .iter()
+            .any(|key| key.starts_with(&format!("{}:", id)));
     Ok(WorkspaceInfo {
         id: entry_snapshot.id,
         name: entry_snapshot.name,
@@ -814,6 +1511,7 @@ async fn start_thread(
 async fn resume_thread(
     workspace_id: String,
     thread_id: String,
+    include_history: Option<bool>,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<Value, String> {
@@ -828,38 +1526,27 @@ async fn resume_thread(
     let cwd = entry.path.clone();
     let session_key = format!("{workspace_id}:{thread_id}");
 
-    if state.conversations.lock().await.contains_key(&session_key) {
-        return Ok(json!({
-            "threadId": thread_id,
-            "cwd": cwd
-        }));
-    }
-
     state.sdk_bridge.ensure(&app).await?;
-    match state
+    let history = state
         .sdk_bridge
         .rpc_json(json!({
             "op": "attachAgent",
             "workspaceId": workspace_id.clone(),
             "threadId": thread_id.clone(),
             "cwd": entry.path.clone(),
+            "includeHistory": include_history.unwrap_or(true),
         }))
         .await
-    {
-        Ok(_) => {}
-        Err(e) => return Err(format!("SDK attachAgent failed: {e}")),
-    };
+        .map_err(|error| format!("SDK attachAgent failed: {error}"))?;
 
-    state.conversations.lock().await.insert(
-        session_key.clone(),
-        Arc::new(ConversationSession {
-            next_id: AtomicU64::new(1),
-        }),
-    );
+    state.attached_threads.lock().await.insert(session_key);
 
     Ok(json!({
         "threadId": thread_id,
-        "cwd": cwd
+        "cwd": cwd,
+        "thread": history.get("thread"),
+        "historyError": history.get("historyError"),
+        "runOutcome": state.sdk_bridge.latest_outcome(&workspace_id, &thread_id),
     }))
 }
 
@@ -910,16 +1597,16 @@ async fn archive_thread(
     app: AppHandle,
 ) -> Result<Value, String> {
     let session_key = format!("{workspace_id}:{thread_id}");
-    let _ = state.conversations.lock().await.remove(&session_key);
-    state.sdk_bridge.ensure(&app).await.ok();
-    let _ = state
+    state.sdk_bridge.ensure(&app).await?;
+    state
         .sdk_bridge
-        .fire_json(json!({
+        .rpc_json(json!({
             "op": "closeAgent",
             "workspaceId": workspace_id,
             "threadId": thread_id
         }))
-        .await;
+        .await?;
+    state.attached_threads.lock().await.remove(&session_key);
     Ok(json!({"success": true}))
 }
 
@@ -947,28 +1634,14 @@ async fn send_user_message(
     let session_key = format!("{workspace_id}:{thread_id}");
 
     let pending_new_thread = {
-        let mut p = state.pending_sdk_first_send_skip_resume_keys.lock().await;
-        p.remove(&session_key)
+        let p = state.pending_sdk_first_send_skip_resume_keys.lock().await;
+        p.contains(&session_key)
     };
 
     let skip_resume =
         pending_new_thread || thread_id.trim().is_empty() || thread_id.eq_ignore_ascii_case("new");
 
-    let session_arc = {
-        let mut conv = state.conversations.lock().await;
-        conv.entry(session_key.clone())
-            .or_insert_with(|| {
-                Arc::new(ConversationSession {
-                    next_id: AtomicU64::new(1),
-                })
-            })
-            .clone()
-    };
-
-    let turn_id = format!(
-        "turn-{}",
-        session_arc.next_id.fetch_add(1, Ordering::SeqCst)
-    );
+    let turn_id = Uuid::new_v4().to_string();
 
     let accepted = state
         .sdk_bridge
@@ -988,34 +1661,24 @@ async fn send_user_message(
     if let Some(err) = accepted.get("error").and_then(|e| e.as_str()) {
         return Err(err.to_string());
     }
+    if pending_new_thread {
+        state
+            .pending_sdk_first_send_skip_resume_keys
+            .lock()
+            .await
+            .remove(&session_key);
+    }
     let active_thread = accepted
         .get("threadId")
         .and_then(|t| t.as_str())
         .filter(|t| !t.is_empty())
         .unwrap_or(thread_id.as_str())
         .to_string();
-    if active_thread != thread_id {
-        let mut conv = state.conversations.lock().await;
-        if let Some(session) = conv.remove(&session_key) {
-            conv.insert(format!("{workspace_id}:{active_thread}"), session);
-        }
-    }
-
-    let payload = AppServerEvent {
-        workspace_id: workspace_id.clone(),
-        message: json!({
-            "method": "turn-started",
-            "params": {
-                "threadId": active_thread,
-                "turnId": turn_id,
-                "turn": {
-                    "id": turn_id,
-                    "threadId": active_thread
-                }
-            }
-        }),
-    };
-    let _ = app.emit("app-server-event", payload);
+    state
+        .attached_threads
+        .lock()
+        .await
+        .insert(format!("{workspace_id}:{active_thread}"));
 
     Ok(json!({
         "turnId": turn_id,
@@ -1031,19 +1694,21 @@ async fn send_user_message(
 async fn turn_interrupt(
     workspace_id: String,
     thread_id: String,
-    _turn_id: String,
+    turn_id: String,
     state: State<'_, AppState>,
-    app: AppHandle,
 ) -> Result<Value, String> {
-    state.sdk_bridge.ensure(&app).await.ok();
-    let _ = state
+    if turn_id.trim().is_empty() {
+        return Err("Stop requires the ID of an active run.".to_string());
+    }
+    state
         .sdk_bridge
-        .fire_json(json!({
+        .rpc_json(json!({
             "op": "cancelRun",
             "workspaceId": workspace_id,
             "threadId": thread_id,
+            "turnId": turn_id,
         }))
-        .await;
+        .await?;
     Ok(json!({"success": true}))
 }
 
@@ -1411,25 +2076,11 @@ async fn check_auth_status(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
-    let _ = state.sdk_bridge.ensure(&app).await;
-    match state
+    state.sdk_bridge.ensure(&app).await?;
+    state
         .sdk_bridge
         .rpc_json(json!({"op": "checkApiKey"}))
         .await
-    {
-        Ok(v) => {
-            let authenticated = v
-                .get("authenticated")
-                .and_then(|b| b.as_bool())
-                .unwrap_or(false);
-            let msg = v.get("message").and_then(|m| m.as_str()).unwrap_or("");
-            Ok(json!({"authenticated": authenticated, "message": msg}))
-        }
-        Err(_) => Ok(json!({
-                "authenticated": resolve_cursor_api_key_for_agent(&app).is_some(),
-                "message": "Could not probe API key via SDK sidecar.",
-        })),
-    }
 }
 
 #[tauri::command]
@@ -2449,6 +3100,1277 @@ async fn git_sync(
     Ok(json!({ "success": true }))
 }
 
+/// Run journal as a scheduler run-state source.
+struct JournalRunState {
+    journal: run_journal::RunJournal,
+}
+
+impl scheduler::RunStateSource for JournalRunState {
+    fn observation(&mut self, workspace_id: &str, thread_id: &str) -> scheduler::RunObservation {
+        match self.journal.latest_outcome(workspace_id, thread_id) {
+            Ok(Some(outcome)) => match outcome.as_str() {
+                "finished" => scheduler::RunObservation::Finished,
+                "error" | "cancelled" => scheduler::RunObservation::Failed,
+                _ => scheduler::RunObservation::Unknown,
+            },
+            Ok(None) | Err(_) => scheduler::RunObservation::Unknown,
+        }
+    }
+}
+
+struct LedgerUsage {
+    path: PathBuf,
+}
+
+impl scheduler::UsageSource for LedgerUsage {
+    fn tokens_for(&mut self, workspace_id: &str) -> Option<u64> {
+        usage_ledger::summary_for(&self.path, workspace_id)
+            .ok()
+            .flatten()
+            .map(|summary| summary.total_tokens)
+    }
+}
+
+/// Launches one assignment run: isolated checkout, work item, and prompt.
+/// Runs on a blocking thread and drives the async runtime internally.
+struct RuntimeDispatcher {
+    app: AppHandle,
+}
+
+impl scheduler::Dispatcher for RuntimeDispatcher {
+    fn dispatch(
+        &mut self,
+        repository_path: &str,
+        prompt: &str,
+        acceptance: &str,
+        owner: &str,
+        revision: &str,
+        goal_id: Option<&str>,
+    ) -> Result<scheduler::DispatchedRun, String> {
+        tauri::async_runtime::block_on(dispatch_assignment_run(
+            &self.app,
+            repository_path,
+            prompt,
+            acceptance,
+            owner,
+            revision,
+            goal_id,
+        ))
+    }
+}
+
+/// Creates the isolated checkout, work item, and first agent run for an
+/// assignment dispatch. The SDK sandbox remains enabled.
+async fn dispatch_assignment_run(
+    app: &AppHandle,
+    repository_path: &str,
+    prompt: &str,
+    acceptance: &str,
+    owner: &str,
+    revision: &str,
+    goal_id: Option<&str>,
+) -> Result<scheduler::DispatchedRun, String> {
+    let state = app.state::<AppState>();
+    let source = {
+        let workspaces = state.workspaces.lock().await;
+        workspaces
+            .values()
+            .find(|entry| entry.path == repository_path)
+            .cloned()
+            .ok_or_else(|| "The watched repository is no longer on the map.".to_owned())?
+    };
+    state.sdk_bridge.ensure(app).await?;
+    let isolated = create_isolated_entry(&state, &source, Some(revision.to_owned())).await?;
+    let prepared = state
+        .sdk_bridge
+        .rpc_json(json!({
+            "op": "prepareAssignment",
+            "workspaceId": isolated.id,
+            "threadId": Uuid::new_v4().to_string(),
+            "cwd": isolated.path,
+        }))
+        .await?;
+    let thread_id = prepared
+        .get("threadId")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .ok_or("The runtime did not return a thread for the assignment.")?
+        .to_owned();
+    // Use the provider thread ID in both the work item and run journal.
+    let title = prompt.lines().next().unwrap_or("Assigned repair");
+    let title = title.trim().chars().take(160).collect::<String>();
+    let work_item = {
+        let _guard = state.work_items_lock.lock().await;
+        let input = work_items::WorkItemInput {
+            thread_id: thread_id.clone(),
+            title,
+            owner: owner.to_owned(),
+            acceptance: acceptance.to_owned(),
+            revision: None,
+            goal_id: goal_id.map(str::to_owned),
+        };
+        work_items::save(&work_items_store_path(&state), isolated.id.clone(), input)
+    }?;
+    // Launch the first turn; the run journal + events carry the rest.
+    let turn_id = Uuid::new_v4().to_string();
+    let accepted = state
+        .sdk_bridge
+        .rpc_json(json!({
+            "op": "sendPrompt",
+            "workspaceId": isolated.id,
+            "threadId": thread_id,
+            "cwd": isolated.path,
+            "text": prompt,
+            "model": null,
+            "access_mode": "workspace",
+            "pending_new_thread": false,
+            "skip_resume": false,
+            "turn_id": turn_id,
+        }))
+        .await?;
+    if let Some(error) = accepted.get("error").and_then(Value::as_str) {
+        return Err(error.to_owned());
+    }
+    state
+        .attached_threads
+        .lock()
+        .await
+        .insert(format!("{}:{}", isolated.id, thread_id));
+    Ok(scheduler::DispatchedRun {
+        isolated_workspace_id: isolated.id,
+        thread_id,
+        work_item_id: work_item.id,
+    })
+}
+
+/// Extracted core of `create_isolated_workspace`, shared with the scheduler.
+async fn create_isolated_entry(
+    state: &AppState,
+    source: &WorkspaceEntry,
+    revision: Option<String>,
+) -> Result<WorkspaceEntry, String> {
+    let id = Uuid::new_v4().to_string();
+    let branch = format!("caret-{id}");
+    let root = state.storage_path.with_file_name("worktrees");
+    let destination = root.join(&branch);
+    let registry_path = state
+        .storage_path
+        .with_file_name(isolated_workspace::REGISTRY_FILE);
+    let source_path = PathBuf::from(&source.path);
+    let checkout = destination.clone();
+    let source_workspace_id = source.id.clone();
+    let branch_name = branch.clone();
+    let id_for_registry = id.clone();
+    let base_revision = tauri::async_runtime::spawn_blocking(move || {
+        std::fs::create_dir_all(root).map_err(|error| error.to_string())?;
+        let base =
+            isolated_workspace::create(&source_path, &checkout, &branch_name, revision.as_deref())?;
+        isolated_workspace::record_created(
+            &registry_path,
+            id_for_registry,
+            source_workspace_id,
+            &source_path,
+            branch_name,
+            base.clone(),
+            &checkout,
+        )?;
+        Ok::<String, String>(base)
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    let mut workspaces = state.workspaces.lock().await;
+    let entry = WorkspaceEntry {
+        name: format!("{} · {}", source.name, &id[..8]),
+        path: destination.to_string_lossy().into_owned(),
+        id,
+        cursor_bin: source.cursor_bin.clone(),
+        settings: WorkspaceSettings {
+            sort_order: Some(next_workspace_sort_order(&workspaces)),
+            clone_source_workspace_id: Some(source.id.clone()),
+            base_revision: Some(base_revision),
+            ..Default::default()
+        },
+    };
+    let mut entries = workspace_entries_sorted_for_persist(&workspaces);
+    entries.push(entry.clone());
+    write_workspaces(&state.storage_path, &entries).map_err(|error| {
+        format!(
+            "Checkout saved at {}. Caret could not register it: {error}",
+            destination.display()
+        )
+    })?;
+    workspaces.insert(entry.id.clone(), entry.clone());
+    Ok(entry)
+}
+
+const SCHEDULER_INTERVAL_MS: u64 = 120_000;
+
+/// One scheduler pass over every assignment.
+async fn scheduler_tick_all(app: &AppHandle) -> Result<usize, String> {
+    let state = app.state::<AppState>();
+    let list = {
+        let _guard = state.assignments_lock.lock().await;
+        assignments::list(&assignments_store_path(&state))?
+    };
+    let mut dispatched = 0usize;
+    for assignment in list {
+        let now_ms = run_journal::now_ms();
+        // Cheap skip: paused assignments only need reconciliation when
+        // something is still in flight.
+        if assignment.paused
+            && assignment
+                .dispatches
+                .iter()
+                .all(|dispatch| !matches!(dispatch.state, assignments::DispatchState::Dispatched))
+        {
+            continue;
+        }
+        let repository = {
+            let workspaces = state.workspaces.lock().await;
+            let entry = workspaces.get(&assignment.workspace_id).cloned();
+            match entry {
+                Some(entry) => match tokio::task::spawn_blocking(move || {
+                    github_checks::origin(std::path::Path::new(&entry.path))
+                })
+                .await
+                .map_err(|error| error.to_string())?
+                {
+                    Ok(slug) => slug,
+                    Err(error) => {
+                        note_scheduler_tick(app, &assignment.id, Err(error.clone())).await;
+                        continue;
+                    }
+                },
+                None => {
+                    note_scheduler_tick(
+                        app,
+                        &assignment.id,
+                        Err("The watched workspace is not on the map.".to_owned()),
+                    )
+                    .await;
+                    continue;
+                }
+            }
+        };
+        // Hold the assignments lock across the tick so commands (which use
+        // the same lock) cannot interleave store mutations with the
+        // scheduler's read-modify-write.
+        let _guard = state.assignments_lock.lock().await;
+        let store = assignments_store_path(&state);
+        let source_path = {
+            let workspaces = state.workspaces.lock().await;
+            workspaces
+                .get(&assignment.workspace_id)
+                .map(|entry| entry.path.clone())
+                .ok_or("The watched workspace is not on the map.")?
+        };
+        let app_handle = app.clone();
+        let assignment_id = assignment.id.clone();
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            let mut check_source = scheduler::GitHubCheckSource { timeout_secs: 12 };
+            let mut dispatcher = RuntimeDispatcher { app: app_handle };
+            let mut run_state = JournalRunState {
+                journal: run_journal::RunJournal(store.with_file_name("run-journal.json")),
+            };
+            let mut usage = LedgerUsage {
+                path: ledger_path_for(&store),
+            };
+            scheduler::tick(
+                &store,
+                &repository,
+                &source_path,
+                &mut check_source,
+                &mut dispatcher,
+                &mut run_state,
+                &mut usage,
+                &assignment_id,
+                now_ms,
+            )
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+        match result {
+            Ok(outcome) => {
+                dispatched += outcome.dispatched.len();
+                record_scheduler_outcomes(state.inner(), &assignment, &outcome, now_ms);
+                let _ = app.emit(
+                    "scheduler-tick",
+                    json!({
+                        "assignmentId": assignment.id,
+                        "assignmentName": assignment.name,
+                        "outcome": &outcome,
+                    }),
+                );
+                note_scheduler_tick(app, &assignment.id, Ok(outcome)).await;
+            }
+            Err(error) => note_scheduler_tick(app, &assignment.id, Err(error)).await,
+        }
+    }
+    Ok(dispatched)
+}
+
+/// Mirrors scheduler outcomes onto the outcome ledger, keyed so retries and
+/// re-reads cannot double count.
+fn record_scheduler_outcomes(
+    state: &AppState,
+    assignment: &assignments::Assignment,
+    outcome: &scheduler::TickOutcome,
+    now_ms: u64,
+) {
+    for event_key in &outcome.dispatched {
+        record_outcome(
+            state,
+            outcome_ledger::NewOutcome {
+                kind: outcome_ledger::OutcomeKind::AssignmentDispatched,
+                key: outcome_ledger::event_key(
+                    outcome_ledger::OutcomeKind::AssignmentDispatched,
+                    &format!("{}:{event_key}", assignment.id),
+                ),
+                goal_id: assignment.goal_id.clone(),
+                workspace_id: assignment.workspace_id.clone(),
+                thread_id: None,
+                revision: event_key.rsplit(':').next().map(str::to_owned),
+                tokens: None,
+                note: Some(assignment.name.clone()),
+            },
+            now_ms,
+        );
+    }
+    for resolved in &outcome.resolved {
+        record_outcome(
+            state,
+            outcome_ledger::NewOutcome {
+                kind: outcome_ledger::OutcomeKind::AssignmentResolved,
+                key: outcome_ledger::event_key(
+                    outcome_ledger::OutcomeKind::AssignmentResolved,
+                    &format!(
+                        "{}:{}:{}",
+                        assignment.id, resolved.event_key, resolved.succeeded
+                    ),
+                ),
+                goal_id: assignment.goal_id.clone(),
+                workspace_id: assignment.workspace_id.clone(),
+                thread_id: None,
+                revision: None,
+                tokens: None,
+                note: Some(assignment.name.clone()),
+            },
+            now_ms,
+        );
+    }
+    if !outcome.exhausted.is_empty() {
+        record_outcome(
+            state,
+            outcome_ledger::NewOutcome {
+                kind: outcome_ledger::OutcomeKind::AssignmentEscalated,
+                key: outcome_ledger::event_key(
+                    outcome_ledger::OutcomeKind::AssignmentEscalated,
+                    &assignment.id,
+                ),
+                goal_id: assignment.goal_id.clone(),
+                workspace_id: assignment.workspace_id.clone(),
+                thread_id: None,
+                revision: None,
+                tokens: None,
+                note: Some(assignment.name.clone()),
+            },
+            now_ms,
+        );
+    }
+}
+
+async fn note_scheduler_tick(
+    app: &AppHandle,
+    assignment_id: &str,
+    result: Result<scheduler::TickOutcome, String>,
+) {
+    let state = app.state::<AppState>();
+    let mut status = state.scheduler_status.lock().await;
+    match result {
+        Ok(outcome) => {
+            status.insert(assignment_id.to_owned(), outcome);
+        }
+        Err(error) => {
+            status.insert(
+                assignment_id.to_owned(),
+                scheduler::TickOutcome {
+                    notes: vec![error],
+                    ..Default::default()
+                },
+            );
+        }
+    }
+}
+
+async fn scheduler_loop(app: AppHandle) {
+    loop {
+        let started = std::time::Instant::now();
+        if let Err(error) = scheduler_tick_all(&app).await {
+            eprintln!("[caret] scheduler pass failed: {error}");
+        }
+        let elapsed = started.elapsed().as_millis() as u64;
+        let sleep_for = SCHEDULER_INTERVAL_MS.saturating_sub(elapsed);
+        tokio::time::sleep(std::time::Duration::from_millis(sleep_for)).await;
+    }
+}
+
+#[tauri::command]
+async fn list_assignments(
+    state: State<'_, AppState>,
+) -> Result<Vec<assignments::Assignment>, String> {
+    let _guard = state.assignments_lock.lock().await;
+    assignments::list(&assignments_store_path(&state))
+}
+
+#[tauri::command]
+async fn save_assignment(
+    input: assignments::AssignmentInput,
+    state: State<'_, AppState>,
+) -> Result<assignments::Assignment, String> {
+    let _guard = state.assignments_lock.lock().await;
+    let workspaces = state.workspaces.lock().await;
+    assignments::save(
+        &assignments_store_path(&state),
+        |workspace_id| workspaces.contains_key(workspace_id),
+        input,
+    )
+}
+
+#[tauri::command]
+async fn delete_assignment(id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let _guard = state.assignments_lock.lock().await;
+    let mut status = state.scheduler_status.lock().await;
+    status.remove(&id);
+    assignments::delete(&assignments_store_path(&state), &id)
+}
+
+#[tauri::command]
+async fn set_assignment_paused(
+    id: String,
+    paused: bool,
+    state: State<'_, AppState>,
+) -> Result<assignments::Assignment, String> {
+    let _guard = state.assignments_lock.lock().await;
+    assignments::set_paused(&assignments_store_path(&state), &id, paused)
+}
+
+#[tauri::command]
+async fn append_assignment_memory(
+    id: String,
+    expected_revision: u32,
+    author: String,
+    text: String,
+    state: State<'_, AppState>,
+) -> Result<assignments::Assignment, String> {
+    let _guard = state.assignments_lock.lock().await;
+    assignments::append_memory(
+        &assignments_store_path(&state),
+        &id,
+        expected_revision,
+        &author,
+        &text,
+    )
+}
+
+#[tauri::command]
+async fn get_scheduler_status(
+    state: State<'_, AppState>,
+) -> Result<HashMap<String, scheduler::TickOutcome>, String> {
+    Ok(state.scheduler_status.lock().await.clone())
+}
+
+/// Runs one scheduler tick for a single assignment immediately.
+#[tauri::command]
+async fn run_assignment_now(
+    id: String,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<scheduler::TickOutcome, String> {
+    let _guard = state.assignments_lock.lock().await;
+    let list = assignments::list(&assignments_store_path(&state))?;
+    let assignment = list
+        .into_iter()
+        .find(|assignment| assignment.id == id)
+        .ok_or("No assignment with this ID.")?;
+    let repository = {
+        let workspaces = state.workspaces.lock().await;
+        let entry = workspaces
+            .get(&assignment.workspace_id)
+            .cloned()
+            .ok_or("The watched workspace is not on the map.")?;
+        drop(workspaces);
+        tokio::task::spawn_blocking(move || {
+            github_checks::origin(std::path::Path::new(&entry.path))
+        })
+        .await
+        .map_err(|error| error.to_string())??
+    };
+    let store = assignments_store_path(&state);
+    let source_path = {
+        let workspaces = state.workspaces.lock().await;
+        workspaces
+            .get(&assignment.workspace_id)
+            .map(|entry| entry.path.clone())
+            .ok_or("The watched workspace is not on the map.")?
+    };
+    let app_handle = app.clone();
+    let assignment_id = assignment.id.clone();
+    let now_ms = run_journal::now_ms();
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        let mut check_source = scheduler::GitHubCheckSource { timeout_secs: 12 };
+        let mut dispatcher = RuntimeDispatcher { app: app_handle };
+        let mut run_state = JournalRunState {
+            journal: run_journal::RunJournal(store.with_file_name("run-journal.json")),
+        };
+        let mut usage = LedgerUsage {
+            path: ledger_path_for(&store),
+        };
+        scheduler::tick(
+            &store,
+            &repository,
+            &source_path,
+            &mut check_source,
+            &mut dispatcher,
+            &mut run_state,
+            &mut usage,
+            &assignment_id,
+            now_ms,
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    record_scheduler_outcomes(state.inner(), &assignment, &outcome, run_journal::now_ms());
+    let _ = app.emit(
+        "scheduler-tick",
+        json!({
+            "assignmentId": assignment.id,
+            "assignmentName": assignment.name,
+            "outcome": &outcome,
+        }),
+    );
+    note_scheduler_tick(&app, &assignment.id, Ok(outcome.clone())).await;
+    Ok(outcome)
+}
+
+#[tauri::command]
+async fn record_external_attempt(
+    input: external_attempts::AttemptInput,
+    state: State<'_, AppState>,
+) -> Result<external_attempts::ExternalAttempt, String> {
+    {
+        let workspaces = state.workspaces.lock().await;
+        if !workspaces.contains_key(&input.workspace_id) {
+            return Err("Workspace not found.".to_owned());
+        }
+    }
+    let path = state
+        .storage_path
+        .with_file_name(external_attempts::ATTEMPTS_FILE);
+    tauri::async_runtime::spawn_blocking(move || external_attempts::record(&path, input))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn observe_github_workflow(
+    workspace_id: String,
+    run_id: String,
+    state: State<'_, AppState>,
+) -> Result<external_attempts::ExternalAttempt, String> {
+    let run_id = run_id
+        .trim()
+        .parse::<u64>()
+        .ok()
+        .filter(|id| *id > 0)
+        .ok_or("Enter a GitHub Actions run ID.")?;
+    let checkout = state
+        .workspaces
+        .lock()
+        .await
+        .get(&workspace_id)
+        .ok_or("Workspace not found.")?
+        .path
+        .clone();
+    let repository =
+        tokio::task::spawn_blocking(move || github_checks::origin(Path::new(&checkout)))
+            .await
+            .map_err(|error| error.to_string())??;
+    let (revision, evidence) = github_checks::fetch_workflow(&repository, run_id).await?;
+    let path = state
+        .storage_path
+        .with_file_name(external_attempts::ATTEMPTS_FILE);
+    tokio::task::spawn_blocking(move || {
+        external_attempts::observe_workflow(&path, workspace_id, revision, evidence)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn list_external_attempts(
+    workspace_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<external_attempts::ExternalAttempt>, String> {
+    let path = state
+        .storage_path
+        .with_file_name(external_attempts::ATTEMPTS_FILE);
+    tauri::async_runtime::spawn_blocking(move || external_attempts::list(&path, &workspace_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn get_provider_capabilities() -> Vec<external_attempts::ProviderCapabilities> {
+    vec![
+        external_attempts::local_runtime_capabilities(),
+        external_attempts::external_capabilities(),
+        external_attempts::github_actions_capabilities(),
+    ]
+}
+
+/// Pulls shared work items for one workspace's repository from the team
+/// service, so a second maintainer's state is visible without leaving Caret.
+#[tauri::command]
+async fn service_pull_work_items(
+    workspace_id: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    let url = {
+        let path = app_settings_path(&app)?;
+        let settings = read_merged_app_settings(&path)?;
+        settings
+            .get("caretServiceUrl")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "Set the team service URL in settings first.".to_owned())?
+            .to_owned()
+    };
+    let store = credentials::KeychainStore;
+    let token = store
+        .load(credentials::KEYCHAIN_SERVICE, SERVICE_CLIENT_ACCOUNT)?
+        .ok_or_else(|| "Save the client credential in the Team service panel first.".to_owned())?;
+    let repository = {
+        let workspaces = state.workspaces.lock().await;
+        let entry = workspaces
+            .get(&workspace_id)
+            .ok_or("Workspace not found.")?
+            .path
+            .clone();
+        drop(workspaces);
+        tokio::task::spawn_blocking(move || github_checks::origin(std::path::Path::new(&entry)))
+            .await
+            .map_err(|error| error.to_string())??
+    };
+    let (status, body) = service_http::http_get_json(
+        &format!("{url}/v1/work-items?repository={repository}"),
+        &token,
+    )
+    .await?;
+    if status >= 400 {
+        return Err(body
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("The team service refused the pull.")
+            .to_owned());
+    }
+    let now = run_journal::now_ms();
+    // Flag decisions whose authority has expired so the operator sees why an
+    // old acceptance can no longer be acted on.
+    let items = body
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|mut item| {
+            if let Some(decisions) = item.get_mut("decisions").and_then(Value::as_array_mut) {
+                for decision in decisions {
+                    let expires = decision.get("expiresMs").and_then(Value::as_u64);
+                    decision["expired"] = json!(expires.is_some_and(|expires| expires <= now));
+                }
+            }
+            item
+        })
+        .collect::<Vec<_>>();
+    Ok(json!({ "repository": repository, "items": items }))
+}
+
+/// Per-workspace token usage with explicit unknown handling.
+#[tauri::command]
+async fn get_usage_report(state: State<'_, AppState>) -> Result<Value, String> {
+    let path = usage_ledger::ledger_path(state.storage_path.parent().unwrap_or(Path::new(".")));
+    let summaries = tokio::task::spawn_blocking(move || usage_ledger::summarize(&path))
+        .await
+        .map_err(|error| error.to_string())??;
+    Ok(json!({
+        // A workspace with no recorded usage is missing from `workspaces`:
+        // treat that as unknown spend, never zero.
+        "workspaces": summaries,
+    }))
+}
+
+const SERVICE_DEFAULT_PORT: u16 = 45_920;
+
+/// Starts the local team-service host and (first run) returns its admin
+/// credential exactly once; later starts reuse the stored one.
+#[tauri::command]
+async fn start_caret_service(
+    port: Option<u16>,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    let mut guard = state.service.lock().await;
+    if let Some(handle) = guard.as_ref() {
+        return Ok(json!({ "running": true, "port": handle.port }));
+    }
+    let port = port.unwrap_or(SERVICE_DEFAULT_PORT);
+    let state_path = service_state_path(&state);
+    let mut existing = service_core::load(&state_path)?;
+    let admin_token =
+        match service_core::administrator(&existing) {
+            Some(admin) => {
+                if service_core::hash_token(&service_admin_token()?) != admin.token_hash {
+                    return Err(
+                        "The Keychain credential does not match the team service administrator."
+                            .to_owned(),
+                    );
+                }
+                None
+            }
+            None if existing.identities.is_empty() => {
+                let token = format!("cst_{}", uuid::Uuid::new_v4().simple());
+                let store = credentials::KeychainStore;
+                store.save(credentials::KEYCHAIN_SERVICE, "caret-service-admin", &token)?;
+                existing.identities.push(service_core::Identity {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    label: "Caret Admin".to_owned(),
+                    kind: service_core::IdentityKind::Human,
+                    token_hash: service_core::hash_token(&token),
+                    scopes: vec!["*".to_owned()],
+                    revoked: false,
+                    administrator: true,
+                    created_at_ms: run_journal::now_ms(),
+                });
+                service_core::persist(&state_path, &existing)?;
+                Some(token)
+            }
+            None => return Err(
+                "The existing team service has no administrator. Restore its state from backup."
+                    .to_owned(),
+            ),
+        };
+    service_core::prune(
+        &state_path,
+        run_journal::now_ms(),
+        SERVICE_AUDIT_RETENTION_MS,
+    )?;
+    let handle = service_http::serve(state_path, port).await?;
+    let bound = handle.port;
+    *guard = Some(handle);
+    Ok(json!({
+        "running": true,
+        "port": bound,
+        // The raw admin credential is only returned here, once, on first run.
+        "adminToken": admin_token,
+        "bind": "127.0.0.1"
+    }))
+}
+
+#[tauri::command]
+async fn stop_caret_service(state: State<'_, AppState>) -> Result<(), String> {
+    let mut guard = state.service.lock().await;
+    if let Some(handle) = guard.take() {
+        let _ = handle.shutdown.send(true);
+        handle.task.await.map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+/// Retention for the shared audit log, applied when the service starts.
+const SERVICE_AUDIT_RETENTION_MS: u64 = 180 * 24 * 60 * 60 * 1000;
+
+#[tauri::command]
+async fn get_caret_service_status(state: State<'_, AppState>) -> Result<Value, String> {
+    let guard = state.service.lock().await;
+    let running = guard.is_some();
+    let port = guard.as_ref().map(|handle| handle.port);
+    drop(guard);
+    let path = service_state_path(&state);
+    let mut summary = tokio::task::spawn_blocking(move || service_http::state_summary(&path))
+        .await
+        .map_err(|error| error.to_string())??;
+    summary["running"] = json!(running);
+    summary["port"] = json!(port);
+    Ok(summary)
+}
+
+#[tauri::command]
+async fn service_create_identity(
+    label: String,
+    kind: String,
+    scopes: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    let token = service_admin_token()?;
+    let kind = if kind == "service" {
+        "service"
+    } else {
+        "human"
+    };
+    let state_path = service_state_path(&state);
+    tokio::task::spawn_blocking(move || {
+        service_core::create_identity(
+            &state_path,
+            &label,
+            if kind == "service" {
+                service_core::IdentityKind::Service
+            } else {
+                service_core::IdentityKind::Human
+            },
+            scopes,
+            &token,
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map(|(identity, token)| json!({ "identity": { "id": identity.id, "label": identity.label, "kind": identity.kind, "scopes": identity.scopes, "revoked": identity.revoked }, "token": token }))
+}
+
+#[tauri::command]
+async fn service_revoke_identity(id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let token = service_admin_token()?;
+    let state_path = service_state_path(&state);
+    tokio::task::spawn_blocking(move || service_core::revoke_identity(&state_path, &id, &token))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn take_shared_work_item(
+    id: String,
+    expected_revision: u32,
+    app: AppHandle,
+) -> Result<Value, String> {
+    let id = Uuid::parse_str(&id).map_err(|_| "Invalid shared work item ID.")?;
+    let settings = read_merged_app_settings(&app_settings_path(&app)?)?;
+    let url = settings
+        .get("caretServiceUrl")
+        .and_then(Value::as_str)
+        .map(|url| url.trim().trim_end_matches('/'))
+        .filter(|url| !url.is_empty())
+        .ok_or("Set the team service URL in the Team service panel first.")?;
+    let token = credentials::KeychainStore
+        .load(credentials::KEYCHAIN_SERVICE, SERVICE_CLIENT_ACCOUNT)?
+        .ok_or("Save the client credential in the Team service panel first.")?;
+    let (status, item) = service_http::http_post_json(
+        &format!("{url}/v1/work-items/{id}/takeover"),
+        &token,
+        &json!({ "expectedRevision": expected_revision }),
+    )
+    .await?;
+    if status != 200 {
+        return Err(item
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("The team service refused the handoff.")
+            .to_owned());
+    }
+    Ok(item)
+}
+
+async fn board_request(
+    workspace_id: String,
+    team: bool,
+    thread_id: Option<String>,
+    action: Option<board::Action>,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    let checkout = state
+        .workspaces
+        .lock()
+        .await
+        .get(&workspace_id)
+        .ok_or("Workspace not found.")?
+        .path
+        .clone();
+    if let Some(id) = &thread_id {
+        Uuid::parse_str(id).map_err(|_| "Invalid board thread ID.")?;
+    }
+    if team {
+        let settings = read_merged_app_settings(&app_settings_path(&app)?)?;
+        let service = settings
+            .get("caretServiceUrl")
+            .and_then(Value::as_str)
+            .map(|url| url.trim().trim_end_matches('/'))
+            .filter(|url| !url.is_empty())
+            .ok_or("Connect to the team service before opening the shared board.")?;
+        let token = credentials::KeychainStore
+            .load(credentials::KEYCHAIN_SERVICE, SERVICE_CLIENT_ACCOUNT)?
+            .ok_or("Save the client credential in the Team service panel first.")?;
+        let repository =
+            tokio::task::spawn_blocking(move || github_checks::origin(Path::new(&checkout)))
+                .await
+                .map_err(|error| error.to_string())??;
+        let query = thread_id
+            .map(|id| format!("&thread={id}"))
+            .unwrap_or_default();
+        let url = format!("{service}/v1/board?repository={repository}{query}");
+        let (status, body) = match action {
+            Some(action) => service_http::http_post_json(&url, &token, &json!(action)).await?,
+            None => service_http::http_get_json(&url, &token).await?,
+        };
+        if status != 200 {
+            return Err(body["error"]
+                .as_str()
+                .unwrap_or("The team board refused the request.")
+                .to_owned());
+        }
+        return Ok(body);
+    }
+    let path = state.storage_path.with_file_name(board::LOCAL_FILE);
+    tokio::task::spawn_blocking(move || {
+        let actor = board::Author {
+            id: "desktop".to_owned(),
+            label: "Local operator".to_owned(),
+        };
+        let now = run_journal::now_ms();
+        if let Some(action) = action {
+            let thread = board::apply(&path, &workspace_id, actor, action, now)?;
+            Ok(json!({ "thread": thread }))
+        } else {
+            let threads = board::read(&path, &workspace_id, thread_id.as_deref(), now)?;
+            Ok(json!({ "actor": actor, "threads": threads }))
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn read_board(
+    workspace_id: String,
+    team: bool,
+    thread_id: Option<String>,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    board_request(workspace_id, team, thread_id, None, app, state).await
+}
+
+#[tauri::command]
+async fn write_board(
+    workspace_id: String,
+    team: bool,
+    action: board::Action,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    board_request(workspace_id, team, None, Some(action), app, state).await
+}
+
+const SERVICE_CLIENT_ACCOUNT: &str = "caret-service-client";
+
+#[tauri::command]
+async fn set_service_client_credential(url: String, token: String) -> Result<(), String> {
+    let url = url.trim().trim_end_matches('/');
+    let token = token.trim();
+    if !token.starts_with("cst_") || token.len() > 256 {
+        return Err("Enter the credential issued by your team service.".to_owned());
+    }
+    let (status, _) = service_http::http_get_json(&format!("{url}/v1/work-items"), token).await?;
+    if status != 200 {
+        return Err("The team service rejected the credential.".to_owned());
+    }
+    credentials::KeychainStore.save(credentials::KEYCHAIN_SERVICE, SERVICE_CLIENT_ACCOUNT, token)
+}
+
+#[tauri::command]
+fn clear_service_client_credential() -> Result<(), String> {
+    credentials::KeychainStore.delete(credentials::KEYCHAIN_SERVICE, SERVICE_CLIENT_ACCOUNT)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DecisionPush {
+    pub(crate) workspace_id: String,
+    pub(crate) thread_id: String,
+    pub(crate) revision: u32,
+    pub(crate) commit: String,
+    pub(crate) accepted: bool,
+}
+
+/// Pushes a local acceptance/decline decision to the configured team service.
+/// Requires `caretServiceUrl` in app settings and the service client token in
+/// the Keychain (`caret-service-client`).
+#[tauri::command]
+async fn push_decision_to_service(
+    input: DecisionPush,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    let url = {
+        let path = app_settings_path(&app)?;
+        let settings = read_merged_app_settings(&path)?;
+        settings
+            .get("caretServiceUrl")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "Set the team service URL in settings first.".to_owned())?
+            .to_owned()
+    };
+    let store = credentials::KeychainStore;
+    let token = store
+        .load(credentials::KEYCHAIN_SERVICE, SERVICE_CLIENT_ACCOUNT)?
+        .ok_or_else(|| "Save the client credential in the Team service panel first.".to_owned())?;
+    let item = {
+        let _guard = state.work_items_lock.lock().await;
+        work_items::list(&work_items_store_path(&state), &input.workspace_id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .find(|item| item.thread_id == input.thread_id)
+            .ok_or("No work item is attached to this thread.")?
+    };
+    if item.revision != input.revision {
+        return Err("The local work item changed; reopen it before sharing.".to_owned());
+    }
+    let decision = item
+        .candidates
+        .iter()
+        .find(|candidate| {
+            candidate.commit == input.commit && candidate.acceptance == item.acceptance
+        })
+        .and_then(|candidate| candidate.decision.as_ref())
+        .filter(|decision| decision.accepted == input.accepted)
+        .ok_or("Record a decision for this exact candidate before sharing.")?;
+    let checkout = state
+        .workspaces
+        .lock()
+        .await
+        .get(&input.workspace_id)
+        .ok_or("Workspace not found.")?
+        .path
+        .clone();
+    let repository =
+        tokio::task::spawn_blocking(move || github_checks::origin(Path::new(&checkout)))
+            .await
+            .map_err(|error| error.to_string())??;
+    let url = url.trim_end_matches('/');
+    let (status, body) = service_http::http_get_json(
+        &format!("{url}/v1/work-items?repository={repository}"),
+        &token,
+    )
+    .await?;
+    if status != 200 {
+        return Err(body
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("The team service refused the repository lookup.")
+            .to_owned());
+    }
+    let remote_items = body
+        .as_array()
+        .ok_or("The team service returned unreadable work items.")?;
+    let id = &item.id;
+    let remote_revision = if let Some(remote) = remote_items
+        .iter()
+        .find(|remote| remote["id"].as_str() == Some(id))
+    {
+        if remote["acceptance"].as_str() != Some(item.acceptance.as_str()) {
+            return Err("The shared acceptance criteria changed. Review the shared item before sending a decision.".to_owned());
+        }
+        remote["revision"]
+            .as_u64()
+            .ok_or("The shared item has no revision.")?
+    } else {
+        let (status, body) = service_http::http_post_json(
+            &format!("{url}/v1/work-items"),
+            &token,
+            &json!({
+                "id": id, "repository": repository, "expectedRevision": null,
+                "title": item.title, "owner": item.owner, "acceptance": item.acceptance,
+            }),
+        )
+        .await?;
+        if status != 200 {
+            return Err(body
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("The team service rejected the snapshot.")
+                .to_owned());
+        }
+        body["revision"]
+            .as_u64()
+            .ok_or("The shared item has no revision.")?
+    };
+    let (status, body) = service_http::http_post_json(
+        &format!("{url}/v1/work-items/{id}/decision"),
+        &token,
+        &json!({
+            "workItemRevision": remote_revision,
+            "commit": input.commit,
+            "accepted": input.accepted,
+            "rationale": decision.rationale,
+        }),
+    )
+    .await?;
+    if status >= 400 {
+        return Err(body
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("The team service rejected the decision.")
+            .to_owned());
+    }
+    Ok(body)
+}
+
+#[tauri::command]
+async fn list_goals(state: State<'_, AppState>) -> Result<Vec<goals::Goal>, String> {
+    let _guard = state.work_items_lock.lock().await;
+    let path = goals_store_path(state.inner());
+    tauri::async_runtime::spawn_blocking(move || goals::list(&path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn save_goal(
+    input: goals::GoalInput,
+    state: State<'_, AppState>,
+) -> Result<goals::Goal, String> {
+    let _guard = state.work_items_lock.lock().await;
+    let valid_ids: Vec<String> = state.workspaces.lock().await.keys().cloned().collect();
+    let path = goals_store_path(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        goals::save(
+            &path,
+            move |workspace_id| valid_ids.iter().any(|id| id == workspace_id),
+            input,
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn delete_goal(id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let _guard = state.work_items_lock.lock().await;
+    let path = goals_store_path(state.inner());
+    tauri::async_runtime::spawn_blocking(move || goals::delete(&path, &id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn set_goal_status(
+    id: String,
+    status: goals::GoalStatus,
+    state: State<'_, AppState>,
+) -> Result<goals::Goal, String> {
+    let _guard = state.work_items_lock.lock().await;
+    let path = goals_store_path(state.inner());
+    let now_ms = run_journal::now_ms();
+    let updated =
+        tauri::async_runtime::spawn_blocking(move || goals::set_status(&path, &id, status))
+            .await
+            .map_err(|error| error.to_string())??;
+    if status == goals::GoalStatus::Completed {
+        record_outcome(
+            &state,
+            outcome_ledger::NewOutcome {
+                kind: outcome_ledger::OutcomeKind::GoalCompleted,
+                key: outcome_ledger::event_key(
+                    outcome_ledger::OutcomeKind::GoalCompleted,
+                    &updated.id,
+                ),
+                goal_id: Some(updated.id.clone()),
+                workspace_id: updated.workspace_id.clone(),
+                thread_id: None,
+                revision: None,
+                tokens: None,
+                note: Some(updated.title.clone()),
+            },
+            now_ms,
+        );
+    }
+    Ok(updated)
+}
+
+/// The strategy snapshot behind "watch the stats".
+#[tauri::command]
+async fn get_strategy_snapshot(
+    state: State<'_, AppState>,
+) -> Result<strategy::StrategySnapshot, String> {
+    let names: HashMap<String, String> = {
+        let workspaces = state.workspaces.lock().await;
+        workspaces
+            .values()
+            .map(|entry| (entry.id.clone(), entry.name.clone()))
+            .collect()
+    };
+    let designated: HashSet<String> = {
+        let workspaces = state.workspaces.lock().await;
+        workspaces
+            .values()
+            .filter(|entry| entry.settings.is_department == Some(true))
+            .map(|entry| entry.id.clone())
+            .collect()
+    };
+    let stores = strategy::Stores {
+        app_data: state
+            .storage_path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf(),
+    };
+    let now_ms = run_journal::now_ms();
+    tauri::async_runtime::spawn_blocking(move || {
+        strategy::snapshot(&stores, &names, &designated, now_ms)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Writes a goal briefing (markdown) for handoff to another maintainer.
+#[tauri::command]
+async fn export_goal_briefing(
+    goal_id: String,
+    destination: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let names: HashMap<String, String> = {
+        let workspaces = state.workspaces.lock().await;
+        workspaces
+            .values()
+            .map(|entry| (entry.id.clone(), entry.name.clone()))
+            .collect()
+    };
+    let stores = strategy::Stores {
+        app_data: state
+            .storage_path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf(),
+    };
+    let now_ms = run_journal::now_ms();
+    let markdown = tauri::async_runtime::spawn_blocking(move || {
+        let snapshot = strategy::snapshot(&stores, &names, &HashSet::new(), now_ms)?;
+        strategy::goal_briefing(&snapshot, &goal_id)
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    let destination = PathBuf::from(destination.trim());
+    if destination.as_os_str().is_empty() {
+        return Err("Choose a file path for the briefing.".to_owned());
+    }
+    if let Some(parent) = destination.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    std::fs::write(&destination, markdown).map_err(|error| error.to_string())?;
+    Ok(destination.to_string_lossy().into_owned())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -2563,9 +4485,14 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            let state = AppState::load(app.handle().clone());
+            let state = AppState::load(app.handle().clone()).map_err(std::io::Error::other)?;
+            migrate_credentials(&state);
+            maintain_storage(&state);
             app.manage(state);
             app.manage(std::sync::Arc::new(dictation::DictationService::new()));
+
+            // Recurring assignment scheduler.
+            tauri::async_runtime::spawn(scheduler_loop(app.handle().clone()));
 
             // Re-apply window icon from embedded PNG so `tauri dev` picks up icon changes
             // after rebuilding (bundle metadata can lag behind `src-tauri/icons/`).
@@ -2587,12 +4514,57 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             get_app_settings,
+            get_credential_status,
+            set_cursor_credential,
+            clear_cursor_credential,
+            export_caret_data,
+            delete_work_item,
+            list_assignments,
+            save_assignment,
+            delete_assignment,
+            set_assignment_paused,
+            append_assignment_memory,
+            get_scheduler_status,
+            run_assignment_now,
+            record_external_attempt,
+            observe_github_workflow,
+            list_external_attempts,
+            get_provider_capabilities,
+            get_usage_report,
+            list_goals,
+            save_goal,
+            delete_goal,
+            set_goal_status,
+            get_strategy_snapshot,
+            export_goal_briefing,
+            start_caret_service,
+            stop_caret_service,
+            get_caret_service_status,
+            read_board,
+            write_board,
+            service_create_identity,
+            service_revoke_identity,
+            push_decision_to_service,
+            service_pull_work_items,
+            take_shared_work_item,
+            set_service_client_credential,
+            clear_service_client_credential,
+            list_work_items,
+            save_work_item,
+            update_work_candidate,
+            get_work_candidate_diff,
+            refresh_candidate_checks,
+            promote_work_candidate,
+            get_candidate_integration_target,
+            integrate_work_candidate,
             update_app_settings,
             is_mobile_runtime,
             set_main_window_urgency,
             git_sync,
             list_workspaces,
             add_workspace,
+            create_isolated_workspace,
+            get_isolated_cleanup_preview,
             remove_workspace,
             update_workspace_settings,
             start_thread,

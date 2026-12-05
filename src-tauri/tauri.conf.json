@@ -7,7 +7,7 @@
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://127.0.0.1:1420",
-    "beforeBuildCommand": "bun run build",
+    "beforeBuildCommand": "bun run build && bash scripts/stage-release-sidecar.sh",
     "frontendDist": "../dist"
   },
   "app": {
@@ -42,7 +42,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "resources": ["../caret-agent-sdk"],
+    "resources": {
+      "../caret-agent-sdk/runtime/": "caret-agent-sdk/"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -51,7 +53,8 @@
       "icons/icon.ico"
     ],
     "macOS": {
-      "entitlements": "./Entitlements.plist"
+      "entitlements": "./Entitlements.plist",
+      "signingIdentity": "-"
     }
   }
 }

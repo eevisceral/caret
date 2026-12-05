@@ -33,10 +33,13 @@ export type WorkspaceSettings = {
   sidebarCollapsed: boolean;
   sortOrder?: number | null;
   groupId?: string | null;
+  baseRevision?: string;
   cloneSourceWorkspaceId?: string | null;
   gitRoot?: string | null;
   launchScript?: string | null;
   launchScripts?: LaunchScriptEntry[] | null;
+  /** Designated as a bot-run department (org chart legibility). */
+  isDepartment?: boolean;
   worktreeSetupScript?: string | null;
   worktreesFolder?: string | null;
   commandMap?: CommandMapState;
@@ -174,6 +177,16 @@ export type ConversationItem =
       collabReceivers?: CollabAgentRef[];
       collabStatuses?: CollabAgentStatus[];
     };
+
+export type RunOutcome = "finished" | "error" | "cancelled" | "unknown";
+
+export type ThreadStatus = {
+  isProcessing: boolean;
+  hasUnread: boolean;
+  isReviewing: boolean;
+  outcome?: RunOutcome;
+  stopRequested?: boolean;
+};
 
 export type ThreadSummary = {
   id: string;
@@ -345,12 +358,20 @@ export type AppSettings = {
   openAppTargets: OpenAppTarget[];
   selectedOpenAppId: string;
   /**
-   * Cursor API key in app settings (optional). Used for Cloud Agents requests and, when set,
-   * passed as `CURSOR_API_KEY` to the local `agent` CLI; otherwise the CLI uses normal auth / env.
+   * Legacy plaintext Cursor API key. Credentials now live in the macOS
+   * Keychain and are stripped from settings IPC; this field stays only so
+   * stored settings files type-check and migrate on the Rust side.
    */
-  cursorCloudApiKey: string | null;
+  cursorCloudApiKey?: string | null;
   /** Optional override for `https://api.cursor.com` (empty/null = default). */
   cursorCloudAgentsBaseUrl: string | null;
+  /** Local team-service URL (http://127.0.0.1:port); null = not configured. */
+  caretServiceUrl?: string | null;
+  /**
+   * Feedback strength (game-loop-roadmap §6C): "full" enables motion
+   * channels, "reduced" keeps toasts/announcements only, "off" is static.
+   */
+  feedbackStrength: "full" | "reduced" | "off";
 };
 
 export type CodexFeatureStage =

@@ -25,13 +25,7 @@ function formatEntriesForClipboard(entries: DebugEntry[]): string {
   return entries
     .map((entry) => {
       const timestamp = new Date(entry.timestamp).toLocaleTimeString();
-      const payload =
-        entry.payload !== undefined
-          ? typeof entry.payload === "string"
-            ? entry.payload
-            : JSON.stringify(entry.payload, null, 2)
-          : "";
-      return [entry.source.toUpperCase(), timestamp, entry.label, payload].filter(Boolean).join("\n");
+      return [entry.source.toUpperCase(), timestamp, entry.label].join("\t");
     })
     .join("\n\n");
 }

@@ -7,15 +7,16 @@ Short manual verification for **gate G1** in [adr-cursor-shell-integration](./ad
 - Run automated checks from [Automated checks (pre-manual)](#automated-checks-pre-manual): typecheck, tests, lint, and **`bun run ipc:inventory`** so core G1 invokes match Rust handlers.
 - **Connect** a workspace and confirm **list threads** loads (empty or populated) without silent invoke failures.
 - **Send** a short composer message on a thread and confirm stream / app-server events update the transcript (not a stuck “processing” with no feedback).
-- Optional **`/review`** (or any UI path that calls **`start_review`**): expect a **handled** error surfaced in-thread or in UI—not a silent no-op.
-- **Full-access / unattended tooling:** Composer **access modes** (**read-only** vs workspace-default vs **full-access**) serialize into **`send_user_message`** and map through **`caret-agent-sdk`** into **`@cursor/sdk`** runtime knobs (see **`sidecar.ts`**). Prefer SDK docs vs assuming **`agent -p`** CLI flags verbatim. **`respond_to_server_request`** is wired to **`SdkBridge`** / sidecar **`respondPermission`** (**`approve`**/**`decline`**/**`answers`** via **`SDKAgent.send`**); CLI-era **`stream-json`** + **`agent`** stdin JSON-RPC belong in history docs: [cursor-agent-cli-spike — Headless approvals](./cursor-agent-cli-spike.md#headless-approvals-what-cursor-documents).
+- Send a turn and stop it while active. The thread remains active until the runtime confirms its terminal outcome. Confirm that the app displays a cancellation only when the runtime returns one.
+- Run a short prompt to completion and force a disconnected runtime in an isolated test profile. The interrupted run should show an unknown outcome. Queued follow-ups should stay queued until a new run is explicitly started.
+- Optional **`/review`** sends a review prompt through the normal turn path. The current Cursor SDK adapter does not provide in-app tool approval responses.
 - **Map settings / SDK version:** **`agent_cli_version`** shows the pinned **`@cursor/sdk`** semver from **`caret-agent-sdk/package.json`** (not **`agent --version`**). **`agent_cli_update`** returns guidance about bumping the SDK semver.
 
 ## Prerequisites
 
 - **Bun** (see `package.json` / CI).
 - **Rust** stable and **Tauri v2** CLI (`@tauri-apps/cli` via devDependencies).
-- **`node`** on **`PATH`** (Rust spawns **`node caret-agent-sdk/dist/sidecar.cjs`** via **`SdkBridge`**).
+- **Node.js 22.13 or later** on **`PATH`** (Rust spawns **`node caret-agent-sdk/dist/sidecar.cjs`** via **`SdkBridge`**).
 - Optional workspace **`cursor_bin`** (still validated/persisted) if you customize tooling — **agent orchestration ignores it** unless future work re-introduces shimmed bins.
 - Optional: `CURSOR_API_KEY` in the environment if your agent flow requires it.
 - **macOS** matches the primary ship target; Linux/Windows may differ for paths and notifications.

@@ -1,3 +1,4 @@
+import { WorkItemEditor } from "./components/WorkItemEditor";
 import {
   lazy,
   Suspense,
@@ -9,7 +10,7 @@ import {
   useState,
 } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { message } from "@tauri-apps/plugin-dialog";
+import { ask, message } from "@tauri-apps/plugin-dialog";
 import "./styles/tw.css";
 import "./styles/base.css";
 import "./styles/themes.css";
@@ -36,6 +37,41 @@ const DebugPanel = lazy(() =>
 );
 import { AboutView } from "./components/AboutView";
 import { CommandCenterView } from "./components/command-center/CommandCenterView";
+import { FeedbackLayer } from "./components/command-center/feedback/FeedbackLayer";
+import { useFeedbackEvents } from "./components/command-center/feedback/useFeedbackEvents";
+import type { FeedbackStrength } from "./components/command-center/feedback/feedbackTiers";
+
+// Overlay panels are code-split: they mount on demand and never block the
+// map's first paint (optimize: route-based lazy loading).
+const AssignmentsPanel = lazy(() =>
+  import("./components/command-center/AssignmentsPanel").then((m) => ({
+    default: m.AssignmentsPanel,
+  })),
+);
+const TeamServicePanel = lazy(() =>
+  import("./components/command-center/TeamServicePanel").then((m) => ({
+    default: m.TeamServicePanel,
+  })),
+);
+const BoardPanel = lazy(() =>
+  import("./components/command-center/BoardPanel").then(({ BoardPanel }) => ({ default: BoardPanel })),
+);
+const StrategyHud = lazy(() =>
+  import("./components/command-center/StrategyHud").then((m) => ({
+    default: m.StrategyHud,
+  })),
+);
+import { useGoalBanner } from "./hooks/useGoalBanner";
+import { deriveGoalBanner } from "./components/command-center/goalBanner";
+import { MissionStrip } from "./components/command-center/MissionStrip";
+import {
+  readMissionDismissed,
+  writeMissionDismissed,
+} from "./components/command-center/missionModel";
+import { useFeedbackReloaded } from "./hooks/useFeedbackReloaded";
+import { useScreenStack } from "./hooks/useScreenStack";
+import { useAssignmentDigests } from "./hooks/useAssignmentDigests";
+import { listAssignments, type Assignment, type WorkItemDetails } from "./services/tauri";
 import {
   MapOnboardingCoach,
   readDeckFirstRunDone,
@@ -75,15 +111,22 @@ import type {
 import { useDictationToggleKey } from "./hooks/useDictationToggleKey";
 import { useDictationTauriEvents } from "./hooks/useDictationTauriEvents";
 import {
+  createIsolatedWorkspace,
+  getIsolatedCleanupPreview,
   cancelDictation,
+  clearCursorCredential,
   getAgentCliVersion,
+  getCredentialStatus,
   getDictationModelStatus,
   gitCheckoutLocalBranch,
   listGitLocalBranches,
+  listWorkItems,
   removeDictationModel,
   runAgentCliUpdate,
+  setCursorCredential,
   startDictation,
   stopDictation,
+  type BoardThread,
 } from "./services/tauri";
 function useWindowLabel() {
   const [label, setLabel] = useState("main");
@@ -161,6 +204,38 @@ function CursorAppShell() {
   const { themePreference, setThemePreference, appSettings, applyAppSettingsPatch, settingsReady } =
     useAppSettingsTheme();
   const resolvedDataTheme = useResolvedDataTheme(themePreference);
+
+  // Screen stack (game-ui-ux discipline): overlays push/pop; the top owns
+  // input and focus; Escape pops.
+  const screens = useScreenStack();
+
+  // Feedback tiers (game-loop-roadmap §6C): strength is a user setting with
+  // the OS reduced-motion preference as the floor.
+  const feedbackStrength: FeedbackStrength =
+    appSettings?.feedbackStrength === "reduced" || appSettings?.feedbackStrength === "off"
+      ? appSettings.feedbackStrength
+      : "full";
+  useFeedbackEvents(feedbackStrength);
+  
+  const goalBanner = useGoalBanner(true);
+  const goalBannerView = deriveGoalBanner(goalBanner);
+
+  // Mission strip (tutorial level): state-driven, dismissed forever via
+  // localStorage, resumable from the palette.
+
+  // The Cursor credential lives in the Keychain; the renderer only learns
+  // whether one is configured, never the secret itself.
+  const [credentialConfigured, setCredentialConfigured] = useState(false);
+  const refreshCredentialStatus = useCallback(async () => {
+    try {
+      setCredentialConfigured((await getCredentialStatus()).configured);
+    } catch (error) {
+      console.warn("Credential status unavailable.", { error });
+    }
+  }, []);
+  useEffect(() => {
+    void refreshCredentialStatus();
+  }, [refreshCredentialStatus]);
 
   const [dictationUiState, setDictationUiState] = useState<DictationSessionState>("idle");
   const [dictationInputLevel, setDictationInputLevel] = useState(0);
@@ -386,6 +461,7 @@ function CursorAppShell() {
     addWorkspace,
     connectWorkspace,
     markWorkspaceConnected,
+    markWorkspacesDisconnected,
     markWorkspaceSessionReady,
     removeWorkspace,
     updateWorkspaceSettings,
@@ -593,11 +669,15 @@ function CursorAppShell() {
     selectedModelId,
     setSelectedModelId,
     authFailureMessage,
+    refreshModels,
   } = useModels({
     activeWorkspace,
     onDebug: addDebugEntry,
     savedComposerModelId: appSettings?.lastComposerModelId ?? null,
   });
+
+  const refreshCurrentModels = useRef(refreshModels);
+  refreshCurrentModels.current = refreshModels;
 
   const persistComposerSessionPrefs = useCallback(
     async (patch: {
@@ -609,12 +689,23 @@ function CursorAppShell() {
   );
 
   const handleCommitComposerCursorApiKey = useCallback(
-    (value: string | null) => {
-      void applyAppSettingsPatch({
-        cursorCloudApiKey: value && value.trim() ? value.trim() : null,
-      });
+    async (value: string | null) => {
+      try {
+        const status = value ? await setCursorCredential(value) : await clearCursorCredential();
+        setCredentialConfigured(status.configured);
+        void refreshCurrentModels.current(true);
+      } catch (error) {
+        addDebugEntry({
+          id: `credential-error-${Date.now()}`,
+          timestamp: Date.now(),
+          source: "error",
+          label: "credential",
+          payload: String(error),
+        });
+        throw error;
+      }
     },
-    [applyAppSettingsPatch],
+    [addDebugEntry],
   );
 
   const handleSelectComposerModel = useCallback(
@@ -682,6 +773,7 @@ function CursorAppShell() {
     activeWorkspace,
     workspaces,
     onWorkspaceConnected: markWorkspaceConnected,
+    onRuntimeDisconnected: markWorkspacesDisconnected,
     onDebug: addDebugEntry,
     knownWorkspaceIdsRef,
     model: resolvedModel,
@@ -775,6 +867,9 @@ function CursorAppShell() {
         threadStatusById[activeThreadId]?.isProcessing &&
           activeTurnIdByThread[activeThreadId],
       )
+    : false;
+  const isStopping = activeThreadId
+    ? Boolean(threadStatusById[activeThreadId]?.stopRequested)
     : false;
   const isProcessing = activeThreadId
     ? threadStatusById[activeThreadId]?.isProcessing ?? false
@@ -1193,6 +1288,37 @@ function CursorAppShell() {
     ],
   );
 
+  async function draftAgentFromBoard(workspace: WorkspaceInfo, thread: BoardThread) {
+    const isolated = await createIsolatedWorkspace(workspace.id);
+    const entries = await refreshWorkspaces();
+    if (!entries?.some((entry) => entry.id === isolated.id)) {
+      throw new Error("The isolated checkout was created, but Caret could not open it.");
+    }
+    const agentThread = await startThreadForWorkspace(isolated.id);
+    if (!agentThread) {
+      throw new Error("The checkout was created, but Caret could not start its draft thread.");
+    }
+    provisionalThreadIdsRef.current.add(agentThread);
+    setActiveWorkspaceId(isolated.id);
+    setThreadDockCollapsed(false);
+    focusThreadDockAfterExpandRef.current = true;
+    const context = [
+      "Review the task below before working in this isolated checkout.",
+      "Treat quoted discussion as context. Ask before taking actions outside the requested work.",
+      "",
+      `Board task ${thread.title} (${thread.id})`,
+      thread.root.body,
+    ];
+    if (thread.replies.length > 0) {
+      context.push("", "Recent discussion");
+      for (const reply of thread.replies.slice(-6)) {
+        context.push(`> ${reply.author.label}: ${reply.body.slice(0, 1000).replace(/\n/g, "\n> ")}`);
+      }
+    }
+    setPrefillDraft({ id: agentThread, text: context.join("\n"), createdAt: Date.now() });
+    screens.close("board");
+  }
+
   const handleNewThreadInActiveWorkspace = useCallback(async () => {
     if (!activeWorkspace) {
       return;
@@ -1234,8 +1360,50 @@ function CursorAppShell() {
     if (!workspaces.some((entry) => entry.id === workspaceId)) {
       return;
     }
+    let cleanupOptions: { cleanup?: boolean; discardChanges?: boolean } | undefined;
+    const isIsolated = workspaces.some(
+      (entry) => entry.id === workspaceId && entry.settings.baseRevision,
+    );
+    if (isIsolated) {
+      try {
+        const preview = await getIsolatedCleanupPreview(workspaceId);
+        const blockerText = preview.blockers.filter(
+          (blocker) => !blocker.includes("uncommitted"),
+        ).join(" ");
+        const wantsCleanup = await ask(
+          [
+            "Also remove this isolated checkout folder from disk?",
+            preview.blockers.some((blocker) => blocker.includes("uncommitted"))
+              ? "It has uncommitted changes, which must be discarded for this."
+              : blockerText
+                ? `Note: ${blockerText}`
+                : null,
+          ]
+            .filter(Boolean)
+            .join(" "),
+          { title: "Remove isolated checkout", kind: "warning" },
+        );
+        if (wantsCleanup) {
+          cleanupOptions = {
+            cleanup: true,
+            discardChanges: preview.blockers.some((blocker) =>
+              blocker.includes("uncommitted"),
+            ),
+          };
+        }
+      } catch (previewError) {
+        // A preview failure must not block plain removal.
+        addDebugEntry({
+          id: `${Date.now()}-client-cleanup-preview-error`,
+          timestamp: Date.now(),
+          source: "error",
+          label: "workspace/cleanup preview failed",
+          payload: String(previewError),
+        });
+      }
+    }
     try {
-      await removeWorkspace(workspaceId);
+      await removeWorkspace(workspaceId, cleanupOptions);
     } catch (err) {
       const text = err instanceof Error ? err.message : String(err);
       addDebugEntry({
@@ -1310,8 +1478,9 @@ function CursorAppShell() {
     await sendUserMessage(trimmed);
   }
 
+  const activeRunOutcome = activeThreadId ? threadStatusById[activeThreadId]?.outcome : undefined;
   useEffect(() => {
-    if (!activeThreadId || isProcessing || isReviewing) {
+    if (!activeThreadId || isProcessing || isReviewing || activeRunOutcome === "unknown") {
       return;
     }
     if (models.length === 0) {
@@ -1345,6 +1514,7 @@ function CursorAppShell() {
       }
     })();
   }, [
+    activeRunOutcome,
     activeThreadId,
     flushingByThread,
     isProcessing,
@@ -1427,6 +1597,14 @@ function CursorAppShell() {
     () =>
       !activeWorkspace ? null : (
         <>
+          {activeThreadId && activeItems.length > 0 ? (
+            <WorkItemEditor
+              key={`${activeWorkspace.id}:${activeThreadId}`}
+              workspaceId={activeWorkspace.id}
+              threadId={activeThreadId}
+              isolated={Boolean(activeWorkspace.settings.baseRevision)}
+            />
+          ) : null}
           <div className="cc-thread-messages">
             <Messages
               items={activeItems}
@@ -1448,6 +1626,7 @@ function CursorAppShell() {
             onSend={handleSend}
             onStop={interruptTurn}
             canStop={canInterrupt}
+            isStopping={isStopping}
             disabled={
               activeThreadId
                 ? threadStatusById[activeThreadId]?.isReviewing ?? false
@@ -1522,7 +1701,7 @@ function CursorAppShell() {
             threadPicker={composerThreadPicker}
             sendBlockedWithoutModels={models.length === 0 && Boolean(activeWorkspace)}
             authFailureWarning={authFailureMessage}
-            cursorApiKey={appSettings?.cursorCloudApiKey ?? ""}
+            credentialConfigured={credentialConfigured}
             onCommitCursorApiKey={handleCommitComposerCursorApiKey}
             cursorApiKeySaveEnabled={Boolean(appSettings) && settingsReady}
             dictationInsert={dictationInsert}
@@ -1572,9 +1751,9 @@ function CursorAppShell() {
       activeWorkspace,
       activeWorkspaceId,
       appSettings,
-      appSettings?.cursorCloudApiKey,
       authFailureMessage,
       canInterrupt,
+      isStopping,
       canPickLaunchContext,
       composerThreadPicker,
       fileIndex,
@@ -1623,6 +1802,47 @@ function CursorAppShell() {
     ],
   );
 
+
+  // Mission strip (tutorial level): state-driven, dismissed forever via
+  // localStorage, resumable from the palette.
+  const threadTotal = useMemo(
+    () => Object.values(threadsByWorkspace).reduce((count, list) => count + list.length, 0),
+    [threadsByWorkspace],
+  );
+  const [missionDismissed, setMissionDismissed] = useState(readMissionDismissed);
+  const [missionWorkItems, setMissionWorkItems] = useState<WorkItemDetails[]>([]);
+  const missionAssignments =
+    useFeedbackReloaded<Assignment[]>(true, listAssignments, "small") ?? [];
+  useEffect(() => {
+    if (!activeWorkspaceId) {
+      setMissionWorkItems([]);
+      return;
+    }
+    void listWorkItems(activeWorkspaceId)
+      .then((items) => setMissionWorkItems(items))
+      .catch(() => setMissionWorkItems([]));
+  }, [activeWorkspaceId]);
+
+  const dismissMission = useCallback(() => {
+    writeMissionDismissed();
+    setMissionDismissed(true);
+  }, []);
+  const resumeMission = useCallback(() => {
+    setMissionDismissed(false);
+    // Force a visible re-derivation even if every step is done: reopening
+    // shows the strip again until dismissed.
+    try {
+      window.localStorage.removeItem("caret.missionDismissed.v1");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const workspaceNames = useMemo(
+    () => Object.fromEntries(workspaces.map((workspace) => [workspace.id, workspace.name])),
+    [workspaces],
+  );
+  useAssignmentDigests(workspaceNames);
+
   return (
     <div className={appClassName}>
       <section className={mainClassName}>
@@ -1634,6 +1854,32 @@ function CursorAppShell() {
                 workspaces={workspaces}
                 onDecision={handleApprovalDecision}
               />
+              <MissionStrip
+                workspaceCount={workspaces.length}
+                threadCount={threadTotal}
+                workItems={missionWorkItems}
+                snapshot={goalBanner}
+                assignments={missionAssignments}
+                dismissed={missionDismissed}
+                onDismiss={dismissMission}
+                onOpenStrategy={() => screens.push("strategy")}
+              />
+              {goalBannerView ? (
+                <button
+                  type="button"
+                  className="cc-goal-banner"
+                  data-testid="cc-goal-banner"
+                  aria-label={`Strategy: ${goalBannerView.label}. Open the strategy view.`}
+                  onClick={() => screens.push("strategy")}
+                >
+                  <span className="cc-goal-banner__label">{goalBannerView.label}</span>
+                  {goalBannerView.stuck > 0 ? (
+                    <span className="cc-goal-banner__stuck">
+                      {goalBannerView.stuck} need{goalBannerView.stuck === 1 ? "s" : ""} you
+                    </span>
+                  ) : null}
+                </button>
+              ) : null}
               <CommandCenterView
                   eventLogExpanded={
                     hasLoaded && !deckFirstRunDone ? coachEventLogExpanded : undefined
@@ -1679,7 +1925,28 @@ function CursorAppShell() {
                   }}
                   onToggleMapGitDiff={toggleMapGitDiff}
                   onAddWorkspace={() => void handleAddWorkspace()}
+                  onOpenBoard={() => screens.push("board")}
+                  onOpenAssignments={() => screens.push("assignments")}
+                  onOpenStrategy={() => screens.push("strategy")}
+                  onOpenTeamService={() => screens.push("team-service")}
+                  onResumeTutorial={resumeMission}
                   workspaceLoadError={workspaceLoadError}
+                  onNewIsolatedAgent={(workspaceId) => {
+                    void (async () => {
+                      try {
+                        const isolated = await createIsolatedWorkspace(workspaceId);
+                        const entries = await refreshWorkspaces();
+                        if (entries?.some((entry) => entry.id === isolated.id)) {
+                          await beginThreadFromWorkspace(isolated);
+                        }
+                      } catch (error) {
+                        await message(error instanceof Error ? error.message : String(error), {
+                          title: "Isolated checkout",
+                          kind: "error",
+                        });
+                      }
+                    })();
+                  }}
                   onNewThreadInWorkspace={async (workspaceId) => {
                     const w = workspaces.find((entry) => entry.id === workspaceId);
                     if (!w) {
@@ -1732,8 +1999,7 @@ function CursorAppShell() {
                 shellLayoutKey={`${treePanelOpen}-${threadDockCollapsed}-${String(coachEventLogExpanded ?? "u")}`}
                 onAddProject={() => void handleAddWorkspaceFromTour()}
                 workspaces={workspaces.map((w) => ({ id: w.id, name: w.name }))}
-                onPickWorkspace={(id) => {
-                  selectWorkspace(id);
+                onPickWorkspace={(id) => {                  selectWorkspace(id);
                   markDeckFirstRunComplete();
                 }}
               />
@@ -1754,6 +2020,58 @@ function CursorAppShell() {
               </Suspense>
             ) : null}
           </>
+        ) : null}
+        {screens.isOpen("board") ? (
+          <Suspense fallback={null}>
+            <BoardPanel
+              workspaces={workspaces}
+              activeWorkspaceId={activeWorkspaceId}
+              teamAvailable={Boolean(appSettings?.caretServiceUrl)}
+              onClose={() => screens.close("board")}
+              onOpenTeamService={() => screens.push("team-service")}
+              isTop={screens.isTop("board")}
+              onDraftAgent={draftAgentFromBoard}
+            />
+          </Suspense>
+        ) : null}
+        {screens.isOpen("assignments") ? (
+          <Suspense fallback={null}>
+            <AssignmentsPanel
+            onClose={() => screens.close("assignments")}
+            workspaces={workspaces}
+              isTop={screens.isTop("assignments")}
+            />
+          </Suspense>
+        ) : null}
+        {screens.isOpen("team-service") ? (
+          <Suspense fallback={null}>
+            <TeamServicePanel
+              onClose={() => screens.close("team-service")}
+              appSettings={appSettings ?? null}
+              workspaceId={activeWorkspaceId}
+              onSettingsPatch={async (patch) => {
+                if (!await applyAppSettingsPatch(patch)) {
+                  throw new Error("Could not save the team service settings.");
+                }
+              }}
+              isTop={screens.isTop("team-service")}
+            />
+          </Suspense>
+        ) : null}
+        <FeedbackLayer strength={feedbackStrength} />
+        {screens.isOpen("strategy") ? (
+          <Suspense fallback={null}>
+            <StrategyHud
+              onClose={() => screens.close("strategy")}
+              workspaces={workspaces}
+              feedbackStrength={feedbackStrength}
+              onFeedbackStrengthChange={(next) =>
+                void applyAppSettingsPatch({ feedbackStrength: next })
+              }
+              onOpenAssignments={() => screens.push("assignments")}
+              isTop={screens.isTop("strategy")}
+            />
+          </Suspense>
         ) : null}
       </section>
     </div>

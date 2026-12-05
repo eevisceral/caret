@@ -1,0 +1,73 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    name: Package, verify, (sign + notarize when configured)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - run: bun install --frozen-lockfile
+      - name: Verify release version
+        run: |
+          node --input-type=commonjs <<'JS'
+          const pkg = require("./package.json");
+          const tauri = require("./src-tauri/tauri.conf.json");
+          if (pkg.version !== tauri.version) throw Error("Package and app versions differ");
+          if (process.env.GITHUB_REF_TYPE === "tag" && process.env.GITHUB_REF_NAME !== `v${tauri.version}`) {
+            throw Error(`Release tag must be v${tauri.version}`);
+          }
+          JS
+      - name: Build the release bundle
+        run: bun run tauri build --bundles app
+      - name: Verify the bundle layout
+        run: bash scripts/verify-release-bundle.sh src-tauri/target/release/bundle/macos/Caret.app
+      - name: Sign and notarize
+        id: notarize
+        # Skipped when secrets are absent; see docs/operate/release.md for the
+        # exact certificate profile and notarytool credentials needed.
+        if: ${{ env.MACOS_CERTIFICATE != '' }}
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: bash scripts/sign-and-notarize.sh src-tauri/target/release/bundle/macos/Caret.app
+      - name: Zip for distribution
+        run: |
+          cd src-tauri/target/release/bundle/macos
+          release_name="${GITHUB_REF_NAME//\//-}"
+          ditto -c -k --keepParent Caret.app "Caret-${release_name}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Caret-${{ github.ref_name }}-macos
+          path: src-tauri/target/release/bundle/macos/Caret-*.zip
+      - name: Attach to the tag release
+        if: ${{ github.event_name == 'push' && steps.notarize.outcome == 'success' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          files: src-tauri/target/release/bundle/macos/Caret-*.zip
+          generate_release_notes: true

@@ -29,7 +29,7 @@ tauri = { version = "2", features = ["protocol-asset", "macos-private-api", "ima
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["io-util", "process", "rt", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "net", "process", "rt", "sync", "time", "macros"] }
 uuid = { version = "1", features = ["v4"] }
 tauri-plugin-dialog = "2"
 git2 = "0.20.3"
@@ -45,5 +45,9 @@ regex = "1"
 parking_lot = "0.12"
 tracing = "0.1"
 
-[dev-dependencies]
 tempfile = "3"
+sha2 = "0.10"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Finder launches must not rely on Homebrew libraries or their signing identities.
+git2 = { version = "0.20.3", features = ["vendored-libgit2", "vendored-openssl"] }

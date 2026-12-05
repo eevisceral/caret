@@ -7,13 +7,13 @@
     "esbuild"
   ],
   "scripts": {
-    "build:sidecar": "sh -c 'export PYTHON=$(node scripts/ensure-node-gyp-python.mjs) && cd caret-agent-sdk && bun install && bun run build'",
+    "build:sidecar": "cd caret-agent-sdk && bun install --frozen-lockfile && bun run build",
     "prebuild": "bun run build:sidecar && node scripts/ensure-esbuild.mjs",
     "predev": "bun run build:sidecar && node scripts/ensure-esbuild.mjs",
     "build": "tsc && node ./node_modules/vite/bin/vite.js build",
-    "build:release": "env CI=true tauri build",
-    "build:release:app": "tauri build --bundles app",
-    "build:release:pretty": "tauri build",
+    "build:release": "tauri build --bundles app",
+    "build:release:app": "bun run build:release",
+    "build:release:pretty": "CI=true tauri build --bundles app,dmg",
     "install:caret": "bash scripts/install-caret-macos.sh",
     "release:local": "bun run build:release && bun run install:caret",
     "dev": "sh -c 'export TAURI_DEV_HOST=127.0.0.1 && exec node ./node_modules/vite/bin/vite.js'",
@@ -22,7 +22,7 @@
     "preview": "node ./node_modules/vite/bin/vite.js preview",
     "smoke": "bash scripts/smoke.sh",
     "ipc:inventory": "node scripts/ipc-inventory.mjs",
-    "tauri": "tauri",
+    "tauri": "CI=true tauri",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
@@ -67,6 +67,8 @@
     "@typescript-eslint/parser": "^7.18.0",
     "@vitejs/plugin-react": "^5.0.0",
     "autoprefixer": "^10.5.0",
+    "browserslist": "^4.29.6",
+    "caniuse-lite": "^1.0.30001829",
     "esbuild": "^0.25.0",
     "eslint": "^8.57.0",
     "eslint-plugin-react": "^7.36.1",
@@ -80,5 +82,8 @@
     "vite": "^7.0.4",
     "vitest": "^3.2.4",
     "vscode-material-icons": "^0.1.1"
+  },
+  "overrides": {
+    "caniuse-lite": "^1.0.30001829"
   }
 }

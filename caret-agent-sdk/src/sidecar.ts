@@ -3,9 +3,10 @@
  * Cursor @cursor/sdk bridge for Caret: reads JSON-RPC lines on stdin,
  * emits envelope lines on stdout for Tauri (see cursor_sdk_sidecar.rs).
  */
-import { Agent, Cursor } from "@cursor/sdk";
+import { Agent, Cursor, type Run } from "@cursor/sdk";
 import path from "node:path";
 import * as readline from "node:readline";
+import { restoreConversation } from "./history.ts";
 
 import {
   caretConnected,
@@ -13,6 +14,7 @@ import {
   caretThreadRemap,
   emitAssistantDelta,
   emitTurnCompleted,
+  emitTurnStarted,
   freshDeltaScratch,
   interceptDeltaToEvent,
   toolCallToEvent,
@@ -29,6 +31,7 @@ if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 13)) {
 
 type Op =
   | { op: "ping"; id: string }
+  | { op: "prepareAssignment"; id: string; workspaceId: string; threadId: string; cwd: string }
   | { op: "listAgents"; id: string; cwd: string; cursor?: string | null; limit?: number }
   | { op: "listModels"; id: string }
   | { op: "sdkVersions"; id: string }
@@ -39,6 +42,7 @@ type Op =
       workspaceId: string;
       threadId: string;
       cwd: string;
+      includeHistory?: boolean;
       model?: string | null;
       access_mode?: string | null;
     }
@@ -56,7 +60,7 @@ type Op =
       skip_resume?: boolean;
       turn_id: string;
     }
-  | { op: "cancelRun"; id: string; workspaceId: string; threadId: string }
+  | { op: "cancelRun"; id: string; workspaceId: string; threadId: string; turnId: string }
   | {
       op: "respondPermission";
       id: string;
@@ -67,7 +71,25 @@ type Op =
     };
 
 const agents = new Map<string, import("@cursor/sdk").SDKAgent>();
-const runsByThread = new Map<string, { cancel: () => Promise<void> }>();
+type ActiveRun = {
+  turnId: string;
+  run?: Promise<Run>;
+  cancellation?: Promise<void>;
+};
+const runsByThread = new Map<string, ActiveRun>();
+
+function requestCancellation(handle: ActiveRun): Promise<void> {
+  if (!handle.run) {
+    return Promise.reject(new Error("The agent is still starting."));
+  }
+  handle.cancellation ??= handle.run
+    .then((run) => run.cancel())
+    .catch((error: unknown) => {
+      handle.cancellation = undefined;
+      throw error;
+    });
+  return handle.cancellation;
+}
 
 function sessKey(workspaceId: string, threadId: string) {
   return `${workspaceId}:${threadId}`;
@@ -91,14 +113,16 @@ function apiKey(): string | undefined {
   return k && k.length > 0 ? k : undefined;
 }
 
+const COMPOSER_STANDARD = { id: "composer-2.5", params: [{ id: "fast", value: "false" }] };
+
 function modelSelection(model?: string | null) {
   const m = model?.trim();
   if (!m) return undefined;
-  return { id: m };
+  return m === COMPOSER_STANDARD.id ? COMPOSER_STANDARD : { id: m };
 }
 
 function sandboxForAccess(access_mode?: string | null): { sandboxOptions?: { enabled: boolean } } {
-  if (access_mode === "read-only") {
+  if (access_mode === "read-only" || access_mode === "workspace") {
     return { sandboxOptions: { enabled: true } };
   }
   if (access_mode === "full-access") {
@@ -111,8 +135,6 @@ function localWorkspace(cwd: string, access_mode?: string | null) {
   const abs = path.resolve(cwd);
   return { cwd: abs, ...sandboxForAccess(access_mode) };
 }
-
-const DEFAULT_MODEL = "composer-2.5";
 
 async function getOrAttachAgent(opts: {
   workspaceId: string;
@@ -141,10 +163,10 @@ async function getOrAttachAgent(opts: {
     opts.pendingNew || opts.skipResume || opts.threadId === "" || opts.threadId === "new";
 
   if (createNew) {
-    const sel = modelSelection(opts.model)?.id ?? DEFAULT_MODEL;
+    const model = modelSelection(opts.model) ?? COMPOSER_STANDARD;
     agent = await Agent.create({
       apiKey: ak,
-      model: { id: sel },
+      model,
       local: localWorkspace(opts.cwd, opts.access_mode),
     });
     const rid = agent.agentId;
@@ -188,10 +210,22 @@ async function handleLine(lineRaw: string) {
         reply(id, { ok: true });
         break;
       }
+      case "prepareAssignment": {
+        const { activeThreadId } = await getOrAttachAgent({
+          workspaceId: msg.workspaceId,
+          threadId: msg.threadId,
+          cwd: msg.cwd,
+          access_mode: "workspace",
+          pendingNew: true,
+          skipResume: false,
+        });
+        reply(id, { threadId: activeThreadId });
+        break;
+      }
       case "listAgents": {
         const ak = apiKey();
         if (!ak) {
-          reply(id, { error: "CURSOR_API_KEY missing" });
+          reply(id, { error: "Open the composer’s session options to save a Cursor API key." });
           break;
         }
         const { items, nextCursor } = await Agent.list({
@@ -219,7 +253,7 @@ async function handleLine(lineRaw: string) {
       case "listModels": {
         const ak = apiKey();
         if (!ak) {
-          reply(id, { error: "CURSOR_API_KEY missing" });
+          reply(id, { error: "Open the composer’s session options to save a Cursor API key." });
           break;
         }
         const models = await Cursor.models.list({ apiKey: ak });
@@ -240,14 +274,16 @@ async function handleLine(lineRaw: string) {
       }
       case "checkApiKey": {
         const ak = apiKey();
-        reply(id, {
-          authenticated: !!ak,
-          message: ak ? "CURSOR_API_KEY set" : "CURSOR_API_KEY not set.",
-        });
+        if (!ak) {
+          reply(id, { authenticated: false, message: "CURSOR_API_KEY is not set." });
+          break;
+        }
+        await Cursor.me({ apiKey: ak });
+        reply(id, { authenticated: true, message: "Cursor verified the API key." });
         break;
       }
       case "attachAgent": {
-        await getOrAttachAgent({
+        const { activeThreadId } = await getOrAttachAgent({
           workspaceId: msg.workspaceId,
           threadId: msg.threadId,
           cwd: msg.cwd,
@@ -256,11 +292,28 @@ async function handleLine(lineRaw: string) {
           pendingNew: false,
           skipResume: false,
         });
-        reply(id, { ok: true });
+        if (!msg.includeHistory || runsByThread.has(sessKey(msg.workspaceId, activeThreadId))) {
+          reply(id, { ok: true });
+          break;
+        }
+        try {
+          const messages = await Agent.messages.list(activeThreadId, {
+            runtime: "local",
+            cwd: path.resolve(msg.cwd),
+          });
+          reply(id, { ok: true, thread: { turns: restoreConversation(messages) } });
+        } catch {
+          reply(id, { ok: true, historyError: "The Cursor SDK could not load the saved transcript." });
+        }
         break;
       }
       case "closeAgent": {
         const k = sessKey(msg.workspaceId, msg.threadId);
+        const run = runsByThread.get(k);
+        if (run) {
+          await requestCancellation(run);
+          await (await run.run!).wait();
+        }
         const ag = agents.get(k);
         if (ag) {
           ag.close();
@@ -268,31 +321,21 @@ async function handleLine(lineRaw: string) {
             if (value === ag) agents.delete(key);
           }
         }
-        const run = runsByThread.get(k);
-        if (run) {
-          await run.cancel().catch(() => undefined);
-          for (const [key, value] of runsByThread) {
-            if (value === run) runsByThread.delete(key);
-          }
-        }
         reply(id, { ok: true });
         break;
       }
       case "cancelRun": {
         const handle = runsByThread.get(sessKey(msg.workspaceId, msg.threadId));
-        if (handle) {
-          await handle.cancel().catch(() => undefined);
-          for (const [key, value] of runsByThread) {
-            if (value === handle) runsByThread.delete(key);
-          }
+        if (!handle || handle.turnId !== msg.turnId) {
+          throw new Error("This run is no longer active.");
         }
+        await requestCancellation(handle);
         reply(id, { ok: true });
         break;
       }
       case "respondPermission": {
         reply(id, {
-          error:
-            "This agent has no approval waiting. Send the decision in the composer, or stop the run and try again.",
+          error: "This Cursor runtime does not support responding to tool approvals from Caret.",
         });
         break;
       }
@@ -304,13 +347,12 @@ async function handleLine(lineRaw: string) {
           });
           break;
         }
-        const handle: { cancel: () => Promise<void> } = {
-          cancel: async () => {},
-        };
+        const handle: ActiveRun = { turnId: msg.turn_id };
         runsByThread.set(provisionalKey, handle);
         let activeThreadId = msg.threadId;
         let accepted = false;
-        let run: Awaited<ReturnType<import("@cursor/sdk").SDKAgent["send"]>> | undefined;
+        let run: Run | undefined;
+        let outcome: "finished" | "error" | "cancelled" | "unknown" = "unknown";
         const scratch = freshDeltaScratch();
         let surfacedRunError = false;
         const surfaceRunError = (chunk: string) => {
@@ -351,33 +393,29 @@ async function handleLine(lineRaw: string) {
           }
           runsByThread.set(activeKey, handle);
 
-          reply(id, { ok: true, threadId: activeThreadId });
-          replied = true;
-          accepted = true;
-          envelopeEvent(caretConnected(msg.workspaceId, activeThreadId, sdkAgent.model));
-
-          const started = await sdkAgent.send(msg.text, {
-            ...(modelSelection(msg.model) ? { model: modelSelection(msg.model) } : {}),
+          const requestedModel = modelSelection(msg.model);
+          handle.run = Promise.resolve().then(() => sdkAgent.send(msg.text, {
+            ...(requestedModel ? { model: requestedModel } : {}),
             onDelta: async ({ update }) => {
               const mapped = interceptDeltaToEvent(
                 msg.workspaceId,
                 activeThreadId,
                 scratch,
                 update,
+                msg.turn_id,
               );
               if (mapped) envelopeEvent(mapped);
             },
-            local:
-              msg.access_mode === "full-access"
-                ? {
-                    force: true,
-                  }
-                : undefined,
-          });
-          run = started;
-          handle.cancel = () => started.cancel();
+          }));
+          envelopeEvent(caretConnected(msg.workspaceId, activeThreadId, sdkAgent.model));
+          envelopeEvent(emitTurnStarted(msg.workspaceId, activeThreadId, msg.turn_id));
+          reply(id, { ok: true, threadId: activeThreadId });
+          replied = true;
+          accepted = true;
 
-          void (async () => {
+          const started = await handle.run;
+          run = started;
+          const stream = (async () => {
             try {
               for await (const ev of started.stream()) {
                 if (ev.type === "tool_call") {
@@ -386,7 +424,7 @@ async function handleLine(lineRaw: string) {
                   continue;
                 }
                 if (ev.type === "usage") {
-                  envelopeEvent(usageToEvent(msg.workspaceId, activeThreadId, ev.usage));
+                  envelopeEvent(usageToEvent(msg.workspaceId, activeThreadId, ev.usage, msg.turn_id));
                   continue;
                 }
                 if (ev.type === "thinking" && ev.text && !scratch.sawThinkingDelta) {
@@ -421,13 +459,19 @@ async function handleLine(lineRaw: string) {
             }
           })();
 
-          await started.wait();
+          const result = await started.wait();
+          outcome = result.status;
+          await stream;
+          if (result.status === "error") {
+            surfaceRunError(result.error?.message || "The agent run failed.");
+          }
         } catch (e: unknown) {
           const chunk = String(e instanceof Error ? e.message : e);
           if (!replied) {
             reply(id, { error: chunk });
             replied = true;
           } else {
+            outcome = run ? "unknown" : "error";
             surfaceRunError(chunk);
           }
         } finally {
@@ -436,7 +480,7 @@ async function handleLine(lineRaw: string) {
           }
           if (accepted) {
             envelopeEvent(
-              emitTurnCompleted(msg.workspaceId, activeThreadId, msg.turn_id, run?.durationMs),
+              emitTurnCompleted(msg.workspaceId, activeThreadId, msg.turn_id, outcome, run?.durationMs),
             );
           }
         }

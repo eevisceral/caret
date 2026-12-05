@@ -73,5 +73,6 @@
   "openAppTargets": [],
   "selectedOpenAppId": "",
   "cursorCloudApiKey": null,
-  "cursorCloudAgentsBaseUrl": null
+  "cursorCloudAgentsBaseUrl": null,
+  "feedbackStrength": "full"
 }

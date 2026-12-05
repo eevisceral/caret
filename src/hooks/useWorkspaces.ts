@@ -63,6 +63,13 @@ export function useWorkspaces(options: UseWorkspacesOptions = {}) {
     [markWorkspaceSessionReady],
   );
 
+  const markWorkspacesDisconnected = useCallback(() => {
+    setSessionReadyIds(new Set());
+    setStoredWorkspaces((previous) =>
+      previous.map((workspace) => ({ ...workspace, connected: false })),
+    );
+  }, []);
+
   const refreshWorkspaces = useCallback(async () => {
     try {
       const entries = await listWorkspaces();
@@ -184,16 +191,19 @@ export function useWorkspaces(options: UseWorkspacesOptions = {}) {
   );
 
   const removeWorkspace = useCallback(
-    async (workspaceId: string) => {
+    async (
+      workspaceId: string,
+      options?: { cleanup?: boolean; discardChanges?: boolean },
+    ) => {
       onDebug?.({
         id: `${Date.now()}-client-remove-workspace`,
         timestamp: Date.now(),
         source: "client",
         label: "workspace/remove",
-        payload: { workspaceId },
+        payload: { workspaceId, cleanup: options?.cleanup ?? false },
       });
       try {
-        await removeWorkspaceService(workspaceId);
+        await removeWorkspaceService(workspaceId, options);
         setStoredWorkspaces((prev) => prev.filter((entry) => entry.id !== workspaceId));
         setActiveWorkspaceId((current) =>
           current === workspaceId ? null : current,
@@ -285,6 +295,7 @@ export function useWorkspaces(options: UseWorkspacesOptions = {}) {
     addWorkspace,
     connectWorkspace,
     markWorkspaceConnected,
+    markWorkspacesDisconnected,
     markWorkspaceSessionReady,
     removeWorkspace,
     updateWorkspaceSettings,

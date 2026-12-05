@@ -1,0 +1,138 @@
+[data-screen="board"] {
+  inline-size: min(900px, 92vw);
+  max-inline-size: min(900px, 92vw);
+}
+
+.caret-board,
+.caret-board__filters,
+.caret-board__actions {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.caret-board {
+  grid-template-columns: minmax(170px, 1fr) minmax(0, 2fr);
+  min-block-size: 300px;
+}
+
+.caret-board__filters {
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 0.65fr);
+}
+
+.caret-board__actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.caret-board__filters label,
+.caret-board__form label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.caret-board :is(input:not([type="checkbox"]), textarea),
+.caret-board__filters select {
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--ds-modal-card-border);
+  border-radius: 6px;
+  color: inherit;
+  background: var(--surface-popover);
+  font: inherit;
+}
+
+.caret-board textarea {
+  min-block-size: 4.5rem;
+  resize: vertical;
+}
+
+.caret-board__threads,
+.caret-board__form,
+.caret-board__detail {
+  display: grid;
+  align-content: start;
+  gap: 0.625rem;
+  min-inline-size: 0;
+}
+
+.caret-board__threads {
+  max-block-size: 60vh;
+  overflow: auto;
+  padding: 0.25rem;
+}
+
+.caret-board__threads button:not(.cc-cmd-btn) {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.5rem;
+  text-align: start;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--ds-modal-card-border);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.caret-board__threads button[aria-current="true"] {
+  border-color: var(--cc-accent-amber);
+}
+
+.caret-board__threads button:not(.cc-cmd-btn):hover:not(:disabled) {
+  box-shadow: none;
+}
+
+.caret-board__detail {
+  overflow-wrap: anywhere;
+}
+
+.caret-board__messages {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.caret-board__messages li,
+.caret-board__result {
+  padding: 0.625rem;
+  border: 1px solid var(--ds-modal-card-border);
+  border-radius: 6px;
+}
+
+.caret-board__messages time {
+  margin-inline-start: 0.625rem;
+}
+
+.caret-board__messages p,
+.caret-board__result p {
+  margin-block: 0.375rem 0;
+  white-space: pre-wrap;
+}
+
+.caret-board__meta,
+.caret-board__messages time,
+.caret-board__threads span {
+  color: var(--text-muted);
+  font-size: 0.8em;
+}
+
+.caret-board__form :is(.cc-cmd-btn, .caret-board__check) {
+  justify-self: start;
+}
+
+.caret-board__form .caret-board__check {
+  display: flex;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .caret-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .caret-board__threads {
+    max-block-size: 11rem;
+  }
+}
